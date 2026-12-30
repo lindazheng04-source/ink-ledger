@@ -1,15 +1,17 @@
-// Main Application Controller: Tab Switching, Icon Mounting, and Store Subscription
+// Main Application Controller: 4-Tab Switching, Icon Mounting, and Store Subscription
 import { ICONS } from './constants.js';
 import { getState, subscribe } from './store.js';
 import { renderInventoryView } from './ui/inventoryView.js';
+import { renderPensView } from './ui/pensView.js';
 import { renderWishlistView } from './ui/wishlistView.js';
 import { renderDataView } from './ui/dataView.js';
-import { openInkModal, openWishlistModal } from './ui/inkModal.js';
+import { openInkModal, openPenModal, openWishlistModal } from './ui/inkModal.js';
 
 let activeTab = 'inventory';
 
 const views = {
   inventory: document.getElementById('view-inventory'),
+  pens: document.getElementById('view-pens'),
   wishlist: document.getElementById('view-wishlist'),
   data: document.getElementById('view-data')
 };
@@ -34,22 +36,27 @@ function updateHeaderAction() {
   const addLabel = document.getElementById('header-add-label');
   if (!addBtn || !addLabel) return;
 
-  if (activeTab === 'wishlist') {
-    addBtn.hidden = false;
-    addLabel.textContent = '加入冷靜清單';
-  } else if (activeTab === 'inventory') {
+  if (activeTab === 'inventory') {
     addBtn.hidden = false;
     addLabel.textContent = '記錄墨水';
+  } else if (activeTab === 'pens') {
+    addBtn.hidden = false;
+    addLabel.textContent = '新增鋼筆';
+  } else if (activeTab === 'wishlist') {
+    addBtn.hidden = false;
+    addLabel.textContent = '加入冷靜清單';
   } else {
     addBtn.hidden = true;
   }
 }
 
 function updateTabCounts() {
-  const { inks, wishlist } = getState();
+  const { inks = [], pens = [], wishlist = [] } = getState();
   const invCount = document.getElementById('top-count-inventory');
+  const penCount = document.getElementById('top-count-pens');
   const wishCount = document.getElementById('top-count-wishlist');
   if (invCount) invCount.textContent = String(inks.length);
+  if (penCount) penCount.textContent = String(pens.length);
   if (wishCount) wishCount.textContent = String(wishlist.length);
 }
 
@@ -59,6 +66,8 @@ function renderActiveView() {
 
   if (activeTab === 'inventory') {
     renderInventoryView(views.inventory);
+  } else if (activeTab === 'pens') {
+    renderPensView(views.pens);
   } else if (activeTab === 'wishlist') {
     renderWishlistView(views.wishlist);
   } else if (activeTab === 'data') {
@@ -94,7 +103,9 @@ function init() {
   const headerAddBtn = document.getElementById('header-add-btn');
   if (headerAddBtn) {
     headerAddBtn.addEventListener('click', () => {
-      if (activeTab === 'wishlist') {
+      if (activeTab === 'pens') {
+        openPenModal(null);
+      } else if (activeTab === 'wishlist') {
         openWishlistModal();
       } else {
         openInkModal(null);

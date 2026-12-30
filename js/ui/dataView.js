@@ -5,6 +5,7 @@ import {
   clearAllData,
   exportBackupJson,
   getInventoryStats,
+  getPenStats,
   getState,
   importBackupData,
   loadSampleDataset
@@ -25,15 +26,17 @@ function formatDateTime(tsOrIso) {
 export function renderDataView(container) {
   const state = getState();
   const invStats = getInventoryStats();
+  const penStats = getPenStats();
 
   const importPreviewHtml = pendingImport
     ? `
       <div class="import-preview">
         <p><strong>已讀取備份檔：</strong>${escapeHtml(pendingImport.fileName)}</p>
         <p>
-          包含 <strong>${pendingImport.summary.inkCount}</strong> 瓶墨水庫資料、
-          <strong>${pendingImport.summary.wishlistCount}</strong> 筆冷靜清單、
-          成功滅火 <strong>${pendingImport.summary.extinguishedCount}</strong> 次
+          包含 <strong>${pendingImport.summary.inkCount}</strong> 瓶墨水、
+          <strong>${pendingImport.summary.penCount}</strong> 支鋼筆、
+          <strong>${pendingImport.summary.logCount}</strong> 筆上墨紀錄、
+          <strong>${pendingImport.summary.wishlistCount}</strong> 筆冷靜清單
           ${pendingImport.summary.exportedAt ? `（匯出於 ${escapeHtml(formatDateTime(pendingImport.summary.exportedAt))}）` : ''}
         </p>
         <div class="panel-actions">
@@ -52,25 +55,29 @@ export function renderDataView(container) {
     : '';
 
   container.innerHTML = `
-    <div class="summary-strip" aria-label="資料摘要">
+    <div class="summary-strip summary-strip-4" aria-label="資料摘要">
       <div class="summary-cell">
-        <span class="summary-label">墨水庫筆數</span>
-        <span class="summary-value">${invStats.totalBottles}</span>
+        <span class="summary-label">墨水庫</span>
+        <span class="summary-value">${invStats.totalBottles}<small>瓶</small></span>
+      </div>
+      <div class="summary-cell">
+        <span class="summary-label">鋼筆清單</span>
+        <span class="summary-value">${penStats.totalPens}<small>支</small></span>
       </div>
       <div class="summary-cell">
         <span class="summary-label">冷靜清單</span>
-        <span class="summary-value">${state.wishlist.length}</span>
+        <span class="summary-value">${state.wishlist.length}<small>筆</small></span>
       </div>
       <div class="summary-cell">
         <span class="summary-label">滅火紀錄</span>
-        <span class="summary-value">${state.stats?.extinguishedCount || 0}</span>
+        <span class="summary-value">${state.stats?.extinguishedCount || 0}<small>次</small></span>
       </div>
     </div>
 
     <div class="panel-card">
       <h2 class="panel-title">${ICONS.download}<span>一鍵匯出 JSON 備份</span></h2>
       <p class="panel-desc">
-        所有資料皆儲存在此瀏覽器的 <code>localStorage</code>，不會上傳至任何伺服器。匯出 JSON 檔後即可傳送至手機或電腦進行同步備份。
+        所有資料（墨水庫、鋼筆與上墨容量、上墨紀錄、冷靜清單）皆儲存在此瀏覽器的 <code>localStorage</code>，不會上傳至任何伺服器。匯出 JSON 檔後即可傳送至手機或電腦進行同步備份。
       </p>
       <p class="form-hint">最後更新時間：${escapeHtml(formatDateTime(state.updatedAt))}</p>
       <div class="panel-actions">
@@ -98,7 +105,7 @@ export function renderDataView(container) {
 
     <div class="panel-card">
       <h2 class="panel-title">${ICONS.archive}<span>其他管理選項</span></h2>
-      <p class="panel-desc">初次使用可載入範例墨水體驗色系篩選與 30 天冷靜比對；或清空本機全部資料重新開始。</p>
+      <p class="panel-desc">初次使用可載入範例墨水、鋼筆與冷靜清單體驗完整功能；或清空本機全部資料重新開始。</p>
       <div class="panel-actions">
         <button type="button" class="btn btn-secondary btn-sm" data-action="load-sample-data">
           載入範例資料
@@ -192,10 +199,10 @@ function bindDataEvents(container) {
   if (sampleBtn) {
     sampleBtn.addEventListener('click', () => {
       const current = getState();
-      if (current.inks.length > 0 || current.wishlist.length > 0) {
+      if (current.inks.length > 0 || current.wishlist.length > 0 || (current.pens || []).length > 0) {
         openConfirmModal({
           title: '載入範例資料',
-          message: '載入範例資料會覆蓋目前本機的墨水庫與冷靜清單，建議先匯出 JSON 備份。確定要繼續嗎？',
+          message: '載入範例資料會覆蓋目前本機的墨水庫、鋼筆與冷靜清單，建議先匯出 JSON 備份。確定要繼續嗎？',
           confirmLabel: '載入範例',
           danger: true,
           onConfirm: () => {
@@ -215,7 +222,7 @@ function bindDataEvents(container) {
     clearBtn.addEventListener('click', () => {
       openConfirmModal({
         title: '清空全部資料',
-        message: '確定要刪除本機儲存的所有墨水與冷靜清單嗎？建議先下載 JSON 備份。',
+        message: '確定要刪除本機儲存的所有墨水、鋼筆與冷靜清單嗎？建議先下載 JSON 備份。',
         confirmLabel: '確定清空',
         danger: true,
         onConfirm: () => {

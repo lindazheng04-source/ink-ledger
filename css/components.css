@@ -258,9 +258,15 @@
 
 .ink-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: 6px var(--space-2);
+}
+
+.ink-top > div:first-child {
+  min-width: 120px;
+  flex: 1 1 auto;
 }
 
 .ink-brand {
@@ -283,7 +289,7 @@
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   flex-shrink: 0;
 }
 
@@ -936,4 +942,241 @@
   font-size: 0.84rem;
   text-align: center;
   pointer-events: auto;
+}
+
+/* Pens Page & Inking Deduction Components */
+.summary-strip-4 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 520px) {
+  .summary-strip-4 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.swatch-empty-pen {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-strong);
+  background-color: var(--bg-paper);
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.swatch-empty-pen svg {
+  width: 24px;
+  height: 24px;
+}
+
+.inked-pens-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pen-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid #CBD7CE;
+  background-color: var(--accent-inked-bg);
+  color: var(--accent-inked);
+  font-size: 0.74rem;
+}
+
+.pen-chip svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.pen-loaded-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-2);
+  padding: 7px 10px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+}
+
+.pen-loaded-name {
+  color: var(--ink-primary);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.pen-loaded-meta {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+/* Segmented Mode Toggle (Select Saved Pen vs Enter New Pen) */
+.mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.mode-btn {
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  text-align: center;
+  transition: background-color var(--ease), color var(--ease);
+}
+
+.mode-btn.is-active {
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  font-weight: 500;
+  border: 1px solid var(--border-strong);
+}
+
+/* Preset Capacity Chips */
+.preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preset-chip {
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background-color: var(--bg-card);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.preset-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+/* Automatic Deduction Preview Box */
+.deduct-preview {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.deduct-preview.is-warning {
+  background-color: var(--accent-cooldown-bg);
+  border-color: #DFC8C0;
+}
+
+.deduct-formula {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.deduct-sub {
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
+.sub-panel {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Inking History Ledger */
+.section-heading {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.log-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-card);
+  overflow: hidden;
+}
+
+.log-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+
+.log-item:last-child {
+  border-bottom: none;
+}
+
+.log-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  border: 1px solid rgba(43, 41, 38, 0.16);
+  flex-shrink: 0;
+}
+
+.log-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.log-line {
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-date {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.log-amount {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+  background: var(--bg-subtle);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
 }

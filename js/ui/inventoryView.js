@@ -1,13 +1,16 @@
-// Inventory View: Ink Stock, Quick Color-Family Filtering, and Remaining Volume Meters
+// Inventory View: Ink Stock, Quick Color-Family Filtering, Linked Pens, and Inking Actions
 import { COLOR_FAMILIES, FAMILY_MAP, ICONS } from '../constants.js';
 import {
   deleteInk,
+  formatMl,
+  formatPenDisplayName,
   getInventoryStats,
+  getPensUsingInk,
   getState,
   loadSampleDataset,
-  toggleInkInked
+  uninkAllPensForInk
 } from '../store.js';
-import { openConfirmModal, openInkModal } from './inkModal.js';
+import { openConfirmModal, openInkModal, openInkingModal } from './inkModal.js';
 import { escapeHtml, showToast } from './toast.js';
 
 const viewState = {
@@ -28,7 +31,10 @@ export function renderInventoryView(container) {
   // Apply filter + search
   const q = viewState.searchQuery.trim().toLowerCase();
   const filtered = inks.filter((ink) => {
-    if (viewState.familyFilter === 'inked' && !ink.isInked) return false;
+    const pensUsing = getPensUsingInk(ink.id);
+    const isCurrentlyInked = ink.isInked || pensUsing.length > 0;
+
+    if (viewState.familyFilter === 'inked' && !isCurrentlyInked) return false;
     if (
       viewState.familyFilter !== 'all' &&
       viewState.familyFilter !== 'inked' &&
@@ -37,7 +43,8 @@ export function renderInventoryView(container) {
       return false;
     }
     if (q) {
-      const hay = `${ink.brand} ${ink.name} ${ink.note} ${ink.hex}`.toLowerCase();
+      const penNames = pensUsing.map(formatPenDisplayName).join(' ');
+      const hay = `${ink.brand} ${ink.name} ${ink.note} ${ink.hex} ${penNames}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -103,11 +110,11 @@ export function renderInventoryView(container) {
       </div>
       <div class="summary-cell">
         <span class="summary-label">上墨中</span>
-        <span class="summary-value">${stats.inkedCount}<small>支</small></span>
+        <span class="summary-value">${stats.inkedCount}<small>色</small></span>
       </div>
       <div class="summary-cell">
         <span class="summary-label">總剩餘量</span>
-        <span class="summary-value">${stats.totalRemainingMl}<small>ml</small></span>
+        <span class="summary-value">${formatMl(stats.totalRemainingMl)}<small>ml</small></span>
       </div>
     </div>
 
@@ -117,7 +124,7 @@ export function renderInventoryView(container) {
           type="search"
           class="input-field"
           id="inventory-search"
-          placeholder="搜尋品牌、墨水名稱或備註…"
+          placeholder="搜尋品牌、墨水名稱、鋼筆或備註…"
           value="${escapeHtml(viewState.searchQuery)}"
           aria-label="搜尋墨水"
         >
@@ -135,7 +142,28 @@ export function renderInventoryView(container) {
 
 function renderInkCard(ink) {
   const familyLabel = FAMILY_MAP[ink.family]?.label || '未分類';
-  const remainingMl = Math.round(((ink.capacityMl * ink.remainingPct) / 100) * 10) / 10;
+  const pensUsing = getPensUsingInk(ink.id);
+  const isCurrentlyInked = ink.isInked || pensUsing.length > 0;
+  const remainingMl = Number.isFinite(Number(ink.remainingMl))
+    ? ink.remainingMl
+    : (ink.capacityMl * ink.remainingPct) / 100;
+
+  const linkedPensHtml = pensUsing.length
+    ? `
+      <div class="inked-pens-row" aria-label="目前上墨鋼筆">
+        ${pensUsing
+          .map(
+            (pen) => `
+          <span class="pen-chip" title="單次上墨容量 ${formatMl(pen.fillCapacityMl)} ml">
+            ${ICONS.nib}
+            <span>${escapeHtml(formatPenDisplayName(pen))}</span>
+          </span>
+        `
+          )
+          .join('')}
+      </div>
+    `
+    : '';
 
   return `
     <article class="ink-card" data-ink-id="${escapeHtml(ink.id)}">
@@ -153,16 +181,18 @@ function renderInkCard(ink) {
           <div class="ink-badges">
             <span class="tag">${escapeHtml(familyLabel)}</span>
             ${
-              ink.isInked
+              isCurrentlyInked
                 ? `<span class="tag tag-inked">${ICONS.nib}<span>上墨中</span></span>`
                 : ''
             }
           </div>
         </div>
 
+        ${linkedPensHtml}
+
         <div class="meter-row">
           <div class="meter-meta">
-            <span>容量 ${ink.capacityMl} ml · 剩餘約 ${remainingMl} ml</span>
+            <span>容量 ${formatMl(ink.capacityMl)} ml · 剩餘 ${formatMl(remainingMl)} ml</span>
             <span>${ink.remainingPct}%</span>
           </div>
           <div class="meter-track" aria-label="剩餘百分比 ${ink.remainingPct}%">
@@ -173,10 +203,15 @@ function renderInkCard(ink) {
         ${ink.note ? `<p class="ink-note">${escapeHtml(ink.note)}</p>` : ''}
 
         <div class="ink-actions">
-          <button type="button" class="btn btn-xs ${ink.isInked ? 'btn-secondary' : 'btn-ghost'}" data-action="toggle-inked" data-id="${escapeHtml(ink.id)}">
-            ${ICONS.nib}
-            <span>${ink.isInked ? '結束上墨' : '設為上墨中'}</span>
+          <button type="button" class="btn btn-xs btn-secondary" data-action="record-inking" data-id="${escapeHtml(ink.id)}">
+            ${ICONS.drop}
+            <span>記錄上墨</span>
           </button>
+          ${
+            isCurrentlyInked
+              ? `<button type="button" class="btn btn-xs btn-ghost" data-action="clear-inked" data-id="${escapeHtml(ink.id)}">結束上墨</button>`
+              : ''
+          }
           <span class="ink-actions-spacer"></span>
           <button type="button" class="btn btn-xs btn-ghost" data-action="edit-ink" data-id="${escapeHtml(ink.id)}">編輯</button>
           <button type="button" class="btn btn-xs btn-ghost" data-action="delete-ink" data-id="${escapeHtml(ink.id)}" style="color:var(--accent-danger);">刪除</button>
@@ -217,7 +252,7 @@ function bindInventoryEvents(container) {
   if (loadSample) {
     loadSample.addEventListener('click', () => {
       loadSampleDataset();
-      showToast('已載入範例墨水與冷靜清單');
+      showToast('已載入範例墨水、鋼筆與冷靜清單');
     });
   }
 
@@ -230,12 +265,18 @@ function bindInventoryEvents(container) {
     });
   }
 
-  container.querySelectorAll('[data-action="toggle-inked"]').forEach((btn) => {
+  container.querySelectorAll('[data-action="record-inking"]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const updated = toggleInkInked(btn.dataset.id);
-      if (updated) {
-        showToast(updated.isInked ? `已標記「${updated.name}」為上墨中` : `已取消「${updated.name}」的上墨標記`);
-      }
+      openInkingModal({ inkId: btn.dataset.id });
+    });
+  });
+
+  container.querySelectorAll('[data-action="clear-inked"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ink = getState().inks.find((i) => i.id === btn.dataset.id);
+      if (!ink) return;
+      uninkAllPensForInk(ink.id);
+      showToast(`已結束「${ink.name}」的上墨狀態`);
     });
   });
 

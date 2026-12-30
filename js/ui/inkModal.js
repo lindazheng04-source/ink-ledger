@@ -1,4 +1,4 @@
-// Modals: Add/Edit Ink, Add Wishlist (with Live Same-Family Comparison), Promote to Inventory, Confirm
+// Modals: Add/Edit Ink, Record Inking (Auto-Deduct), Add/Edit Pen, Add Wishlist, Promote, Confirm
 import { COLOR_FAMILIES, COOLDOWN_DAYS, ICONS } from '../constants.js';
 import {
   extractColorsFromFile,
@@ -7,9 +7,15 @@ import {
 } from '../colorExtractor.js';
 import {
   addInk,
+  addPen,
   addWishlistItem,
+  formatMl,
+  formatPenDisplayName,
+  getState,
   promoteWishlistToInventory,
-  updateInk
+  recordInking,
+  updateInk,
+  updatePen
 } from '../store.js';
 import { renderSameFamilyCompareHtml } from './wishlistView.js';
 import { escapeHtml, showToast } from './toast.js';
@@ -191,16 +197,427 @@ function renderFamilyOptions(selectedId) {
   ).join('');
 }
 
-/* ---------- 1. Add / Edit Inventory Ink Modal ---------- */
+/* ---------- 1. Record Inking Modal (Choose Saved Pen or Enter New Pen + Auto-Deduct Ink ml) ---------- */
+
+export function openInkingModal({ inkId = null, penId = null } = {}) {
+  const { inks = [], pens = [] } = getState();
+  if (inks.length === 0) {
+    showToast('請先在墨水庫新增墨水');
+    return;
+  }
+
+  const fixedInk = inkId ? inks.find((i) => i.id === inkId) : null;
+  const fixedPen = penId ? pens.find((p) => p.id === penId) : null;
+  let selectedInkId = fixedInk ? fixedInk.id : (fixedPen?.currentInkId || inks[0].id);
+
+  // If penId is provided, lock to existing pen; otherwise default to existing if pens exist
+  let penMode = fixedPen || pens.length > 0 ? 'existing' : 'new';
+  let selectedPenId = fixedPen ? fixedPen.id : (pens[0]?.id || '');
+
+  const getActiveInk = () => inks.find((i) => i.id === selectedInkId) || inks[0];
+  const getActivePen = () => pens.find((p) => p.id === selectedPenId) || null;
+  const initialFillMl = penMode === 'existing' && getActivePen() ? getActivePen().fillCapacityMl : 0.8;
+
+  const inkSectionHtml = fixedInk
+    ? `
+      <div class="compare-pair">
+        <div class="swatch-chip" style="width:44px;height:44px;background-color:${escapeHtml(fixedInk.hex)};"></div>
+        <div class="compare-info">
+          <div class="compare-ink-name">${escapeHtml(fixedInk.brand)} · ${escapeHtml(fixedInk.name)}</div>
+          <div class="compare-ink-meta">
+            ${escapeHtml(fixedInk.hex)} · 目前剩餘 ${formatMl(fixedInk.remainingMl)} / ${formatMl(fixedInk.capacityMl)} ml (${fixedInk.remainingPct}%)
+          </div>
+        </div>
+      </div>
+    `
+    : `
+      <div class="form-field">
+        <label class="form-label" for="inking-ink-select">選擇要裝填的墨水</label>
+        <div class="compare-pair" style="padding:8px 10px;">
+          <div class="swatch-chip" id="inking-ink-swatch" style="width:36px;height:36px;background-color:${escapeHtml(getActiveInk().hex)};"></div>
+          <select id="inking-ink-select" class="input-field" style="flex:1;">
+            ${inks
+              .map(
+                (i) => `
+              <option value="${escapeHtml(i.id)}" ${i.id === selectedInkId ? 'selected' : ''}>
+                ${escapeHtml(i.brand)} · ${escapeHtml(i.name)}（剩 ${formatMl(i.remainingMl)} ml）
+              </option>
+            `
+              )
+              .join('')}
+          </select>
+        </div>
+      </div>
+    `;
+
+  const penSelectorSectionHtml = fixedPen
+    ? `
+      <div class="form-field">
+        <span class="form-label">上墨鋼筆</span>
+        <div class="pen-loaded-box">
+          <span class="pen-loaded-name">${escapeHtml(formatPenDisplayName(fixedPen))}</span>
+          <span class="pen-loaded-meta">預設容量 ${formatMl(fixedPen.fillCapacityMl)} ml</span>
+        </div>
+      </div>
+    `
+    : `
+      <div class="form-field">
+        <span class="form-label">選擇或填寫上墨鋼筆</span>
+        <div class="mode-switch" role="tablist">
+          <button type="button" class="mode-btn ${penMode === 'existing' ? 'is-active' : ''}" data-pen-mode="existing" ${pens.length === 0 ? 'disabled' : ''}>
+            選擇已存鋼筆（${pens.length}）
+          </button>
+          <button type="button" class="mode-btn ${penMode === 'new' ? 'is-active' : ''}" data-pen-mode="new">
+            自行填寫新鋼筆
+          </button>
+        </div>
+      </div>
+
+      <div id="panel-existing-pen" ${penMode === 'existing' ? '' : 'hidden'}>
+        <div class="form-field">
+          <label class="form-label" for="inking-pen-select">已儲存的鋼筆</label>
+          <select id="inking-pen-select" class="input-field">
+            ${pens
+              .map(
+                (p) => `
+              <option value="${escapeHtml(p.id)}" ${p.id === selectedPenId ? 'selected' : ''}>
+                ${escapeHtml(formatPenDisplayName(p))} · ${formatMl(p.fillCapacityMl)} ml
+              </option>
+            `
+              )
+              .join('')}
+          </select>
+        </div>
+      </div>
+
+      <div id="panel-new-pen" class="sub-panel" ${penMode === 'new' ? '' : 'hidden'}>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label class="form-label" for="new-pen-brand">鋼筆品牌（選填）</label>
+            <input type="text" id="new-pen-brand" class="input-field" placeholder="例如：Pilot / Lamy">
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="new-pen-name">鋼筆名稱 / 型號</label>
+            <input type="text" id="new-pen-name" class="input-field" placeholder="例如：Custom 823">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label class="form-label" for="new-pen-nib">筆尖（選填）</label>
+            <input type="text" id="new-pen-nib" class="input-field" placeholder="EF / F / MF / M / B">
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="new-pen-cap">預設上墨容量（ml）</label>
+            <input type="number" id="new-pen-cap" class="input-field" min="0.05" max="20" step="0.05" value="0.8">
+          </div>
+        </div>
+        <label class="checkbox-row" style="padding:8px 10px;">
+          <input type="checkbox" id="new-pen-save" checked>
+          <span>儲存至「鋼筆」頁面，之後上墨可直接選擇</span>
+        </label>
+      </div>
+    `;
+
+  openModalShell(`
+    <div class="modal-header">
+      <h2 class="modal-title" id="modal-title">記錄上墨與扣墨</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="關閉">${ICONS.close}</button>
+    </div>
+
+    <form id="inking-form" class="modal-body">
+      ${inkSectionHtml}
+      ${penSelectorSectionHtml}
+
+      <div class="form-field">
+        <div class="form-label">
+          <label for="inking-amount">本次上墨容量（ml）</label>
+          <span class="form-hint">可依實際吸墨量微調</span>
+        </div>
+        <input type="number" id="inking-amount" class="input-field" min="0" max="20" step="0.05" required value="${formatMl(initialFillMl)}">
+        <div class="preset-chips">
+          <button type="button" class="preset-chip" data-preset-ml="0.5">0.5 ml 吸墨器</button>
+          <button type="button" class="preset-chip" data-preset-ml="0.8">0.8 ml 標準</button>
+          <button type="button" class="preset-chip" data-preset-ml="1.2">1.2 ml 大吸墨器</button>
+          <button type="button" class="preset-chip" data-preset-ml="1.5">1.5 ml 活塞</button>
+        </div>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="inking-deduct" checked>
+        <span>自動從墨水剩餘容量扣除本次上墨量</span>
+      </label>
+
+      <div class="deduct-preview" id="deduct-preview"></div>
+    </form>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
+      <button type="submit" form="inking-form" class="btn btn-primary">
+        ${ICONS.drop}
+        <span>確認上墨</span>
+      </button>
+    </div>
+  `);
+
+  const { sheet } = getModalElements();
+  const inkSelect = sheet.querySelector('#inking-ink-select');
+  const inkSwatch = sheet.querySelector('#inking-ink-swatch');
+  const penSelect = sheet.querySelector('#inking-pen-select');
+  const panelExisting = sheet.querySelector('#panel-existing-pen');
+  const panelNew = sheet.querySelector('#panel-new-pen');
+  const newPenCapInput = sheet.querySelector('#new-pen-cap');
+  const amountInput = sheet.querySelector('#inking-amount');
+  const deductCheck = sheet.querySelector('#inking-deduct');
+  const previewBox = sheet.querySelector('#deduct-preview');
+
+  function updateDeductionPreview() {
+    const ink = getActiveInk();
+    const amount = Math.max(0, Number(amountInput.value) || 0);
+    const willDeduct = deductCheck.checked;
+
+    if (!willDeduct) {
+      previewBox.classList.remove('is-warning');
+      previewBox.innerHTML = `
+        <div class="deduct-formula">不扣除容量 · 維持剩餘 ${formatMl(ink.remainingMl)} ml（${ink.remainingPct}%）</div>
+        <div class="deduct-sub">僅記錄鋼筆目前上墨狀態與上墨紀錄。</div>
+      `;
+      return;
+    }
+
+    const nextMl = Math.max(0, Math.round((ink.remainingMl - amount) * 100) / 100);
+    const nextPct = ink.capacityMl > 0 ? Math.max(0, Math.min(100, Math.round((nextMl / ink.capacityMl) * 100))) : 0;
+    const isShort = amount > ink.remainingMl;
+
+    previewBox.classList.toggle('is-warning', isShort);
+    previewBox.innerHTML = `
+      <div class="deduct-formula">
+        扣墨試算：${formatMl(ink.remainingMl)} ml − ${formatMl(amount)} ml ＝ ${formatMl(nextMl)} ml（${nextPct}%）
+      </div>
+      <div class="deduct-sub">
+        ${isShort ? '提醒：墨水剩餘量少於本次上墨容量，確認後剩餘量將歸零。' : `原瓶容量 ${formatMl(ink.capacityMl)} ml，確認後將自動更新墨水庫剩餘量。`}
+      </div>
+    `;
+  }
+
+  if (inkSelect) {
+    inkSelect.addEventListener('change', () => {
+      selectedInkId = inkSelect.value;
+      const ink = getActiveInk();
+      if (inkSwatch) inkSwatch.style.backgroundColor = ink.hex;
+      updateDeductionPreview();
+    });
+  }
+
+  sheet.querySelectorAll('[data-pen-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      penMode = btn.dataset.penMode;
+      sheet.querySelectorAll('[data-pen-mode]').forEach((b) =>
+        b.classList.toggle('is-active', b.dataset.penMode === penMode)
+      );
+      if (panelExisting) panelExisting.hidden = penMode !== 'existing';
+      if (panelNew) panelNew.hidden = penMode !== 'new';
+
+      if (penMode === 'existing') {
+        const p = getActivePen();
+        if (p) amountInput.value = formatMl(p.fillCapacityMl);
+      } else if (newPenCapInput) {
+        amountInput.value = newPenCapInput.value || '0.8';
+      }
+      updateDeductionPreview();
+    });
+  });
+
+  if (penSelect) {
+    penSelect.addEventListener('change', () => {
+      selectedPenId = penSelect.value;
+      const p = getActivePen();
+      if (p) {
+        amountInput.value = formatMl(p.fillCapacityMl);
+        updateDeductionPreview();
+      }
+    });
+  }
+
+  if (newPenCapInput) {
+    newPenCapInput.addEventListener('input', () => {
+      if (penMode === 'new') {
+        amountInput.value = newPenCapInput.value;
+        updateDeductionPreview();
+      }
+    });
+  }
+
+  sheet.querySelectorAll('[data-preset-ml]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      amountInput.value = chip.dataset.presetMl;
+      if (penMode === 'new' && newPenCapInput) {
+        newPenCapInput.value = chip.dataset.presetMl;
+      }
+      updateDeductionPreview();
+    });
+  });
+
+  amountInput.addEventListener('input', updateDeductionPreview);
+  deductCheck.addEventListener('change', updateDeductionPreview);
+  updateDeductionPreview();
+
+  sheet.querySelector('#inking-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const amountMl = Math.max(0, Number(amountInput.value) || 0);
+    const deductFromInk = deductCheck.checked;
+
+    let res;
+    if (penMode === 'existing') {
+      res = recordInking({
+        inkId: selectedInkId,
+        penId: selectedPenId,
+        amountMl,
+        deductFromInk
+      });
+    } else {
+      const brand = sheet.querySelector('#new-pen-brand')?.value || '';
+      const name = sheet.querySelector('#new-pen-name')?.value || '';
+      if (!brand.trim() && !name.trim()) {
+        showToast('請填寫鋼筆名稱或品牌');
+        sheet.querySelector('#new-pen-name')?.focus();
+        return;
+      }
+      res = recordInking({
+        inkId: selectedInkId,
+        newPen: {
+          brand,
+          name,
+          nib: sheet.querySelector('#new-pen-nib')?.value || '',
+          fillCapacityMl: Number(newPenCapInput?.value) || amountMl || 0.8,
+          saveToPens: sheet.querySelector('#new-pen-save')?.checked !== false
+        },
+        amountMl,
+        deductFromInk
+      });
+    }
+
+    if (!res.ok) {
+      showToast(res.error);
+      return;
+    }
+
+    const penText = formatPenDisplayName(res.pen);
+    if (deductFromInk) {
+      showToast(`已上墨至「${penText}」，自動扣除 ${formatMl(res.deductedMl)} ml（剩餘 ${formatMl(res.remainingMl)} ml）`);
+    } else {
+      showToast(`已記錄「${penText}」上墨`);
+    }
+    closeModal();
+  });
+}
+
+/* ---------- 2. Add / Edit Pen Modal (Pens Page) ---------- */
+
+export function openPenModal(existingPen = null) {
+  const isEdit = Boolean(existingPen);
+  const initial = existingPen || {
+    brand: '',
+    name: '',
+    nib: '',
+    fillCapacityMl: 0.8,
+    note: ''
+  };
+
+  openModalShell(`
+    <div class="modal-header">
+      <h2 class="modal-title" id="modal-title">${isEdit ? '編輯鋼筆資料' : '新增鋼筆'}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="關閉">${ICONS.close}</button>
+    </div>
+
+    <form id="pen-form" class="modal-body">
+      <div class="form-row-2">
+        <div class="form-field">
+          <label class="form-label" for="pen-brand">品牌（選填）</label>
+          <input type="text" id="pen-brand" class="input-field" placeholder="例如：Pilot / Sailor / Lamy" value="${escapeHtml(initial.brand)}">
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="pen-name">型號 / 名稱</label>
+          <input type="text" id="pen-name" class="input-field" required placeholder="例如：Custom 823 琥珀" value="${escapeHtml(initial.name)}">
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-field">
+          <label class="form-label" for="pen-nib">筆尖粗細（選填）</label>
+          <input type="text" id="pen-nib" class="input-field" placeholder="EF / F / MF / M / B" value="${escapeHtml(initial.nib)}">
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="pen-cap">預設單次上墨容量（ml）</label>
+          <input type="number" id="pen-cap" class="input-field" min="0.05" max="20" step="0.05" required value="${formatMl(initial.fillCapacityMl)}">
+        </div>
+      </div>
+
+      <div class="preset-chips">
+        <button type="button" class="preset-chip" data-pen-preset="0.5">0.5 ml 細吸墨器</button>
+        <button type="button" class="preset-chip" data-pen-preset="0.8">0.8 ml 標準吸墨器</button>
+        <button type="button" class="preset-chip" data-pen-preset="1.2">1.2 ml 大吸墨器</button>
+        <button type="button" class="preset-chip" data-pen-preset="1.5">1.5 ml 活塞</button>
+        <button type="button" class="preset-chip" data-pen-preset="2.0">2.0 ml 負壓</button>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="pen-note">備註（選填）</label>
+        <textarea id="pen-note" class="input-field" rows="2" placeholder="上墨方式、出墨量特性、慣用吸墨器型號…">${escapeHtml(initial.note)}</textarea>
+      </div>
+    </form>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
+      <button type="submit" form="pen-form" class="btn btn-primary">${isEdit ? '儲存變更' : '加入鋼筆清單'}</button>
+    </div>
+  `);
+
+  const { sheet } = getModalElements();
+  const capInput = sheet.querySelector('#pen-cap');
+
+  sheet.querySelectorAll('[data-pen-preset]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      capInput.value = chip.dataset.penPreset;
+    });
+  });
+
+  sheet.querySelector('#pen-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const payload = {
+      brand: sheet.querySelector('#pen-brand').value,
+      name: sheet.querySelector('#pen-name').value,
+      nib: sheet.querySelector('#pen-nib').value,
+      fillCapacityMl: Number(capInput.value) || 0.8,
+      note: sheet.querySelector('#pen-note').value
+    };
+    if (!payload.name.trim() && !payload.brand.trim()) {
+      showToast('請輸入鋼筆名稱');
+      return;
+    }
+
+    if (isEdit) {
+      updatePen(existingPen.id, payload);
+      showToast(`已更新鋼筆「${payload.name}」`);
+    } else {
+      addPen(payload);
+      showToast(`已新增鋼筆「${payload.name}」`);
+    }
+    closeModal();
+  });
+}
+
+/* ---------- 3. Add / Edit Inventory Ink Modal ---------- */
 
 export function openInkModal(existingInk = null) {
   const isEdit = Boolean(existingInk);
+  const { pens = [] } = getState();
   const initial = existingInk || {
     brand: '',
     name: '',
     family: 'blue-black',
     hex: '#22495A',
     capacityMl: 50,
+    remainingMl: 50,
     remainingPct: 100,
     isInked: false,
     note: ''
@@ -256,6 +673,49 @@ export function openInkModal(existingInk = null) {
         <span>目前正在鋼筆上墨中</span>
       </label>
 
+      ${
+        !isEdit
+          ? `
+        <div id="inline-pen-panel" class="sub-panel" ${initial.isInked ? '' : 'hidden'}>
+          <div class="form-field">
+            <label class="form-label" for="inline-pen-choice">指定上墨鋼筆（可選已存或新填）</label>
+            <select id="inline-pen-choice" class="input-field">
+              <option value="__none__">暫不指定特定鋼筆</option>
+              ${pens
+                .map(
+                  (p) => `
+                <option value="${escapeHtml(p.id)}">
+                  ${escapeHtml(formatPenDisplayName(p))} · ${formatMl(p.fillCapacityMl)} ml
+                </option>
+              `
+                )
+                .join('')}
+              <option value="__new__">+ 自行填寫新鋼筆…</option>
+            </select>
+          </div>
+
+          <div id="inline-new-pen-fields" class="form-grid" hidden>
+            <div class="form-row-2">
+              <div class="form-field">
+                <label class="form-label" for="inline-new-pen-name">鋼筆名稱</label>
+                <input type="text" id="inline-new-pen-name" class="input-field" placeholder="例如：Lamy Safari">
+              </div>
+              <div class="form-field">
+                <label class="form-label" for="inline-new-pen-cap">上墨容量（ml）</label>
+                <input type="number" id="inline-new-pen-cap" class="input-field" min="0.05" max="20" step="0.05" value="0.8">
+              </div>
+            </div>
+          </div>
+
+          <label class="checkbox-row" id="inline-deduct-row" style="padding:8px 10px;" hidden>
+            <input type="checkbox" id="inline-deduct-check" checked>
+            <span id="inline-deduct-label">同時自動扣除這次上墨容量</span>
+          </label>
+        </div>
+      `
+          : ''
+      }
+
       <div class="form-field">
         <label class="form-label" for="field-note">備註（選填）</label>
         <textarea id="field-note" name="note" class="input-field" rows="2" placeholder="紙張表現、Sheen、適配筆尖、購入日期等…">${escapeHtml(initial.note)}</textarea>
@@ -275,17 +735,60 @@ export function openInkModal(existingInk = null) {
   const remInput = sheet.querySelector('#field-remaining');
   const remReadout = sheet.querySelector('#remaining-readout');
   const remMlHint = sheet.querySelector('#remaining-ml-hint');
+  const inkedCheck = sheet.querySelector('#field-inked');
+  const inlinePenPanel = sheet.querySelector('#inline-pen-panel');
+  const inlinePenChoice = sheet.querySelector('#inline-pen-choice');
+  const inlineNewPenFields = sheet.querySelector('#inline-new-pen-fields');
+  const inlineNewPenCap = sheet.querySelector('#inline-new-pen-cap');
+  const inlineDeductRow = sheet.querySelector('#inline-deduct-row');
+  const inlineDeductLabel = sheet.querySelector('#inline-deduct-label');
+
+  let remainingSliderTouched = false;
 
   function updateRemainingHint() {
     const cap = Number(capInput.value) || 0;
     const pct = Number(remInput.value) || 0;
-    const ml = Math.round(((cap * pct) / 100) * 10) / 10;
+    const ml = isEdit && !remainingSliderTouched && Number(capInput.value) === existingInk.capacityMl
+      ? existingInk.remainingMl
+      : Math.round(((cap * pct) / 100) * 100) / 100;
     remReadout.textContent = `${pct}%`;
-    remMlHint.textContent = `約剩 ${ml} ml`;
+    remMlHint.textContent = `約剩 ${formatMl(ml)} ml`;
   }
-  capInput.addEventListener('input', updateRemainingHint);
-  remInput.addEventListener('input', updateRemainingHint);
+  capInput.addEventListener('input', () => {
+    remainingSliderTouched = true;
+    updateRemainingHint();
+  });
+  remInput.addEventListener('input', () => {
+    remainingSliderTouched = true;
+    updateRemainingHint();
+  });
   updateRemainingHint();
+
+  function refreshInlinePenUi() {
+    if (!inlinePenPanel) return;
+    inlinePenPanel.hidden = !inkedCheck.checked;
+    if (!inkedCheck.checked) return;
+
+    const val = inlinePenChoice.value;
+    inlineNewPenFields.hidden = val !== '__new__';
+    inlineDeductRow.hidden = val === '__none__';
+
+    if (val === '__new__') {
+      const ml = formatMl(Number(inlineNewPenCap.value) || 0.8);
+      inlineDeductLabel.textContent = `同時自動扣除本次上墨容量（-${ml} ml）`;
+    } else if (val !== '__none__') {
+      const chosen = pens.find((p) => p.id === val);
+      const ml = chosen ? formatMl(chosen.fillCapacityMl) : '0.8';
+      inlineDeductLabel.textContent = `同時自動扣除本次上墨容量（-${ml} ml）`;
+    }
+  }
+
+  if (inkedCheck && inlinePenPanel) {
+    inkedCheck.addEventListener('change', refreshInlinePenUi);
+    inlinePenChoice.addEventListener('change', refreshInlinePenUi);
+    inlineNewPenCap.addEventListener('input', refreshInlinePenUi);
+    refreshInlinePenUi();
+  }
 
   const form = sheet.querySelector('#ink-form');
   form.addEventListener('submit', (e) => {
@@ -302,23 +805,60 @@ export function openInkModal(existingInk = null) {
       family: sheet.querySelector('#field-family').value,
       hex,
       capacityMl: Number(capInput.value),
-      remainingPct: Number(remInput.value),
-      isInked: sheet.querySelector('#field-inked').checked,
+      isInked: inkedCheck.checked,
       note: sheet.querySelector('#field-note').value
     };
+
+    if (!isEdit || remainingSliderTouched) {
+      payload.remainingPct = Number(remInput.value);
+    }
 
     if (isEdit) {
       updateInk(existingInk.id, payload);
       showToast(`已更新「${payload.name}」`);
-    } else {
-      addInk(payload);
-      showToast(`已將「${payload.name}」加入墨水庫`);
+      closeModal();
+      return;
     }
+
+    const created = addInk(payload);
+    if (inkedCheck.checked && inlinePenChoice && inlinePenChoice.value !== '__none__') {
+      const deduct = sheet.querySelector('#inline-deduct-check')?.checked !== false;
+      if (inlinePenChoice.value === '__new__') {
+        const penName = sheet.querySelector('#inline-new-pen-name')?.value?.trim();
+        const cap = Number(inlineNewPenCap?.value) || 0.8;
+        if (penName) {
+          const r = recordInking({
+            inkId: created.id,
+            newPen: { name: penName, fillCapacityMl: cap, saveToPens: true },
+            amountMl: cap,
+            deductFromInk: deduct
+          });
+          if (r.ok && deduct) {
+            showToast(`已入庫並上墨至「${penName}」，自動扣除 ${formatMl(r.deductedMl)} ml`);
+            closeModal();
+            return;
+          }
+        }
+      } else {
+        const r = recordInking({
+          inkId: created.id,
+          penId: inlinePenChoice.value,
+          deductFromInk: deduct
+        });
+        if (r.ok && deduct) {
+          showToast(`已入庫並上墨至「${formatPenDisplayName(r.pen)}」，自動扣除 ${formatMl(r.deductedMl)} ml`);
+          closeModal();
+          return;
+        }
+      }
+    }
+
+    showToast(`已將「${payload.name}」加入墨水庫`);
     closeModal();
   });
 }
 
-/* ---------- 2. Add Wishlist Modal (with Live Same-Family Comparison) ---------- */
+/* ---------- 4. Add Wishlist Modal (with Live Same-Family Comparison) ---------- */
 
 export function openWishlistModal() {
   const defaultFamily = 'blue-black';
@@ -407,7 +947,7 @@ export function openWishlistModal() {
   });
 }
 
-/* ---------- 3. Promote Matured Wishlist Item to Inventory ---------- */
+/* ---------- 5. Promote Matured Wishlist Item to Inventory ---------- */
 
 export function openPromoteModal(wishlistItem) {
   openModalShell(`
@@ -459,7 +999,7 @@ export function openPromoteModal(wishlistItem) {
   });
 }
 
-/* ---------- 4. Minimalist Confirm Dialog ---------- */
+/* ---------- 6. Minimalist Confirm Dialog ---------- */
 
 export function openConfirmModal({ title, message, confirmLabel = '確認', danger = false, onConfirm }) {
   openModalShell(`

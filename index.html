@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>墨跡帳 · 鋼筆墨水庫存與冷靜清單</title>
-  <meta name="description" content="極簡純前端鋼筆墨水庫存管理與 30 天防衝動購物冷靜期清單">
+  <meta name="description" content="極簡純前端鋼筆墨水庫存、鋼筆上墨扣墨管理與 30 天防衝動購物冷靜期清單">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F7F4EE'/%3E%3Cpath d='M16 4L9 19l4.2 3.5V27h5.6v-4.5L23 19 16 4zm0 5.2v6.6m0 0a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z' fill='none' stroke='%232C2A27' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -42,6 +42,11 @@
           <span class="nav-label">墨水庫</span>
           <span class="nav-count" id="top-count-inventory">0</span>
         </button>
+        <button type="button" class="nav-tab" data-tab="pens">
+          <span class="nav-icon" data-icon="nib" aria-hidden="true"></span>
+          <span class="nav-label">鋼筆</span>
+          <span class="nav-count" id="top-count-pens">0</span>
+        </button>
         <button type="button" class="nav-tab" data-tab="wishlist">
           <span class="nav-icon" data-icon="hourglass" aria-hidden="true"></span>
           <span class="nav-label">冷靜清單</span>
@@ -57,6 +62,7 @@
     <!-- Main View Container -->
     <main class="app-main" id="app-main" tabindex="-1">
       <section id="view-inventory" class="view-section is-active" aria-label="墨水庫"></section>
+      <section id="view-pens" class="view-section" aria-label="鋼筆與上墨紀錄" hidden></section>
       <section id="view-wishlist" class="view-section" aria-label="冷靜期願望單" hidden></section>
       <section id="view-data" class="view-section" aria-label="資料管理與備份" hidden></section>
     </main>
@@ -66,6 +72,10 @@
       <button type="button" class="bottom-tab is-active" data-tab="inventory">
         <span class="nav-icon" data-icon="bottle" aria-hidden="true"></span>
         <span class="nav-label">墨水庫</span>
+      </button>
+      <button type="button" class="bottom-tab" data-tab="pens">
+        <span class="nav-icon" data-icon="nib" aria-hidden="true"></span>
+        <span class="nav-label">鋼筆</span>
       </button>
       <button type="button" class="bottom-tab" data-tab="wishlist">
         <span class="nav-icon" data-icon="hourglass" aria-hidden="true"></span>

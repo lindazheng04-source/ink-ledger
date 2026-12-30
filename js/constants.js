@@ -1,7 +1,7 @@
 // Constants, Color Families, 2D Monochrome Silhouettes, and Optional Sample Data
 
 export const STORAGE_KEY = 'ink_ledger_v1';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 export const COOLDOWN_DAYS = 30;
 export const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
@@ -48,6 +48,11 @@ export const ICONS = {
     <path d="M9.5 13h5"/>
   </svg>`,
 
+  // Flat 2D silhouette of an ink drop (for filling / deduction)
+  drop: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 3.2C9.1 7.3 6.5 10.6 6.5 14a5.5 5.5 0 0 0 11 0c0-3.4-2.6-6.7-5.5-10.8z"/>
+  </svg>`,
+
   plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">
     <path d="M12 5v14M5 12h14"/>
   </svg>`,
@@ -88,6 +93,7 @@ export function createSampleData() {
         family: 'blue-black',
         hex: '#22495A',
         capacityMl: 50,
+        remainingMl: 36,
         remainingPct: 72,
         isInked: true,
         note: '巴川紙上會有微紅 Sheen，搭配 M 尖寫感極佳。',
@@ -101,6 +107,7 @@ export function createSampleData() {
         family: 'blue-black',
         hex: '#1F535C',
         capacityMl: 20,
+        remainingMl: 17,
         remainingPct: 85,
         isInked: false,
         note: '偏綠調的深孔雀藍，流動性高。',
@@ -114,6 +121,7 @@ export function createSampleData() {
         family: 'green',
         hex: '#315C41',
         capacityMl: 30,
+        remainingMl: 13.5,
         remainingPct: 45,
         isInked: true,
         note: '沉穩耐看的森林綠，適合日常筆記。',
@@ -127,11 +135,74 @@ export function createSampleData() {
         family: 'red',
         hex: '#8C3B3A',
         capacityMl: 40,
+        remainingMl: 36,
         remainingPct: 90,
         isInked: false,
         note: '低飽和復古磚紅，適合批註與節氣抄寫。',
         createdAt: now - 40 * day,
         updatedAt: now - 40 * day
+      }
+    ],
+    pens: [
+      {
+        id: 'sample-pen-1',
+        brand: 'Pilot',
+        name: 'Custom 823 琥珀',
+        nib: 'M',
+        fillCapacityMl: 1.5,
+        currentInkId: 'sample-ink-1',
+        note: '負壓上墨，儲墨量高，適合長篇書寫。',
+        lastInkedAt: now - 2 * day,
+        createdAt: now - 100 * day,
+        updatedAt: now - 2 * day
+      },
+      {
+        id: 'sample-pen-2',
+        brand: 'Sailor',
+        name: 'Pro Gear Slim 四季織',
+        nib: 'MF',
+        fillCapacityMl: 0.6,
+        currentInkId: 'sample-ink-3',
+        note: '吸墨器上墨，寫感帶微阻尼。',
+        lastInkedAt: now - 5 * day,
+        createdAt: now - 80 * day,
+        updatedAt: now - 5 * day
+      },
+      {
+        id: 'sample-pen-3',
+        brand: 'Lamy',
+        name: 'Safari 霧黑',
+        nib: 'F',
+        fillCapacityMl: 0.8,
+        currentInkId: null,
+        note: 'Z28 吸墨器，日常隨身備用。',
+        lastInkedAt: null,
+        createdAt: now - 150 * day,
+        updatedAt: now - 30 * day
+      }
+    ],
+    inkingLogs: [
+      {
+        id: 'sample-log-1',
+        inkId: 'sample-ink-1',
+        penId: 'sample-pen-1',
+        penLabel: 'Pilot Custom 823 琥珀 (M)',
+        inkLabel: 'Pilot 色彩雫 · 月夜 Tsuki-yo',
+        inkHex: '#22495A',
+        amountMl: 1.5,
+        deducted: true,
+        timestamp: now - 2 * day
+      },
+      {
+        id: 'sample-log-2',
+        inkId: 'sample-ink-3',
+        penId: 'sample-pen-2',
+        penLabel: 'Sailor Pro Gear Slim 四季織 (MF)',
+        inkLabel: 'J. Herbin · 長春藤綠 Lierre Sauvage',
+        inkHex: '#315C41',
+        amountMl: 0.6,
+        deducted: true,
+        timestamp: now - 5 * day
       }
     ],
     wishlist: [
