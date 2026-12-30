@@ -1,7 +1,7 @@
 // Main Application Controller: 6-Tab Switching, Trilingual Switcher, Icon Mounting, and Store Subscription
 import { ICONS } from './constants.js';
 import { getLanguage, setLanguage, subscribeLanguage, t } from './i18n.js';
-import { getState, subscribe } from './store.js';
+import { getBackupReminderStatus, getState, subscribe } from './store.js';
 import { renderInventoryView } from './ui/inventoryView.js';
 import { renderPensView } from './ui/pensView.js';
 import { renderPapersView } from './ui/papersView.js';
@@ -96,9 +96,33 @@ function updateTabCounts() {
   if (achCount) achCount.textContent = String(archivedItems.length);
 }
 
+function updateFooterBackupReminder() {
+  const footer = document.getElementById('app-footer');
+  if (!footer) return;
+  const status = getBackupReminderStatus();
+  const lastText = status.daysSince === null
+    ? t('backup.lastNever')
+    : t('backup.lastDays', { n: status.daysSince });
+
+  footer.innerHTML = '';
+  const statusSpan = document.createElement('span');
+  statusSpan.textContent = lastText;
+  footer.appendChild(statusSpan);
+
+  if (status.needsReminder) {
+    const warnBtn = document.createElement('button');
+    warnBtn.type = 'button';
+    warnBtn.className = 'app-footer-warn';
+    warnBtn.textContent = `· ${t('backup.suggest')}`;
+    warnBtn.addEventListener('click', () => switchTab('data'));
+    footer.appendChild(warnBtn);
+  }
+}
+
 function renderActiveView() {
   updateTabCounts();
   updateHeaderAction();
+  updateFooterBackupReminder();
 
   if (activeTab === 'inventory') {
     renderInventoryView(views.inventory);
@@ -174,6 +198,10 @@ function init() {
   });
 
   renderActiveView();
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
 }
 
 init();

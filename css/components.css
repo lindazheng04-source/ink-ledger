@@ -1521,3 +1521,36 @@
   width: 14px;
   height: 14px;
 }
+
+/* Low-key Backup Reminder & Page Footer */
+.backup-reminder-inline {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.backup-reminder-warn {
+  color: var(--accent-cooldown);
+  font-weight: 500;
+}
+
+.app-footer {
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.app-footer-warn {
+  font-size: 0.76rem;
+  color: var(--accent-cooldown);
+  font-weight: 500;
+}
+
+.app-footer-warn:hover {
+  text-decoration: underline;
+}

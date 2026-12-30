@@ -40,6 +40,7 @@ export function createEmptyState() {
     consumptionLogs: [],
     archivedItems: [],
     digestAck: {},
+    lastBackupAt: null,
     stats: {
       extinguishedCount: 0
     },
@@ -287,6 +288,9 @@ export function saveState(state) {
     consumptionLogs: (state.consumptionLogs || []).slice(0, 1000),
     archivedItems: state.archivedItems || [],
     digestAck: state.digestAck || {},
+    lastBackupAt: typeof state.lastBackupAt === 'string' && !Number.isNaN(Date.parse(state.lastBackupAt))
+      ? new Date(state.lastBackupAt).toISOString()
+      : null,
     stats: {
       extinguishedCount: Math.max(0, Number(state.stats?.extinguishedCount) || 0)
     },
@@ -319,6 +323,9 @@ function normalizeStateObject(obj) {
     ? obj.archivedItems.map(sanitizeArchivedItem).filter(Boolean)
     : [];
   const digestAck = sanitizeDigestAck(obj.digestAck);
+  const lastBackupAt = typeof obj.lastBackupAt === 'string' && !Number.isNaN(Date.parse(obj.lastBackupAt))
+    ? new Date(obj.lastBackupAt).toISOString()
+    : null;
   const extinguishedCount = Math.max(0, Number(obj.stats?.extinguishedCount) || 0);
   const updatedAt = Number.isFinite(Number(obj.updatedAt)) ? Number(obj.updatedAt) : null;
 
@@ -331,6 +338,7 @@ function normalizeStateObject(obj) {
     consumptionLogs,
     archivedItems,
     digestAck,
+    lastBackupAt,
     stats: { extinguishedCount },
     updatedAt
   };
@@ -350,6 +358,7 @@ export function serializeBackup(state) {
       consumptionLogs: state.consumptionLogs || [],
       archivedItems: state.archivedItems || [],
       digestAck: state.digestAck || {},
+      lastBackupAt: state.lastBackupAt || null,
       stats: {
         extinguishedCount: state.stats?.extinguishedCount || 0
       }
@@ -456,6 +465,12 @@ export function mergeState(current, incoming) {
     if (!wishMap.has(inc.id)) wishMap.set(inc.id, inc);
   }
 
+  const curBackupMs = current.lastBackupAt ? Date.parse(current.lastBackupAt) : 0;
+  const incBackupMs = incoming.lastBackupAt ? Date.parse(incoming.lastBackupAt) : 0;
+  const latestBackupAt = curBackupMs >= incBackupMs
+    ? (current.lastBackupAt || null)
+    : (incoming.lastBackupAt || null);
+
   return {
     inks: Array.from(inkMap.values()),
     pens: Array.from(penMap.values()),
@@ -464,6 +479,7 @@ export function mergeState(current, incoming) {
     consumptionLogs: mergedConsumptionLogs,
     archivedItems: mergedArchived,
     digestAck: { ...(current.digestAck || {}), ...(incoming.digestAck || {}) },
+    lastBackupAt: latestBackupAt,
     wishlist: Array.from(wishMap.values()),
     stats: {
       extinguishedCount: Math.max(

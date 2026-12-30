@@ -5,6 +5,7 @@ import { parseAndValidateBackup } from '../storage.js';
 import {
   clearAllData,
   exportBackupJson,
+  getBackupReminderStatus,
   getInventoryStats,
   getPenStats,
   getState,
@@ -30,6 +31,20 @@ export function renderDataView(container) {
   const penStats = getPenStats();
   const paperCount = (state.papers || []).length;
   const archivedCount = (state.archivedItems || []).length;
+  const backupStatus = getBackupReminderStatus();
+  const lastBackupText = backupStatus.daysSince === null
+    ? t('backup.lastNever')
+    : t('backup.lastDays', { n: backupStatus.daysSince });
+  const backupReminderHtml = `
+    <span class="backup-reminder-inline">
+      <span>${escapeHtml(lastBackupText)}</span>
+      ${
+        backupStatus.needsReminder
+          ? `<span class="backup-reminder-warn"> · ${escapeHtml(t('backup.suggest'))}</span>`
+          : ''
+      }
+    </span>
+  `;
 
   const importPreviewHtml = pendingImport
     ? `
@@ -91,11 +106,12 @@ export function renderDataView(container) {
       <h2 class="panel-title">${ICONS.download}<span>${escapeHtml(t('data.exportTitle'))}</span></h2>
       <p class="panel-desc">${escapeHtml(t('data.exportDesc'))}</p>
       <p class="form-hint">${escapeHtml(t('data.lastUpdated', { time: formatDateTime(state.updatedAt) }))}</p>
-      <div class="panel-actions">
+      <div class="panel-actions" style="align-items:center;">
         <button type="button" class="btn btn-primary" data-action="export-json">
           ${ICONS.download}
           <span>${escapeHtml(t('data.btnExport'))}</span>
         </button>
+        ${backupReminderHtml}
       </div>
     </div>
 

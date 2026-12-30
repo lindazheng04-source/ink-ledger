@@ -913,7 +913,44 @@ export function promoteWishlistToInventory(id, extra = {}) {
 
 /* ---------- Data Management / Backup ---------- */
 
+export function recordBackupExported(now = Date.now()) {
+  const iso = new Date(now).toISOString();
+  state = {
+    ...state,
+    lastBackupAt: iso
+  };
+  persistAndNotify();
+  return iso;
+}
+
+export function getBackupReminderStatus(now = Date.now()) {
+  const hasData =
+    (state.inks || []).length > 0 ||
+    (state.pens || []).length > 0 ||
+    (state.papers || []).length > 0 ||
+    (state.wishlist || []).length > 0 ||
+    (state.archivedItems || []).length > 0 ||
+    (state.consumptionLogs || []).length > 0;
+
+  const lastBackupAt = state.lastBackupAt || null;
+  let daysSince = null;
+  if (lastBackupAt) {
+    const ms = Date.parse(lastBackupAt);
+    if (!Number.isNaN(ms)) {
+      daysSince = Math.max(0, Math.floor((now - ms) / (24 * 60 * 60 * 1000)));
+    }
+  }
+  const needsReminder = (daysSince !== null && daysSince > 14) || (lastBackupAt === null && hasData);
+  return {
+    hasData,
+    lastBackupAt,
+    daysSince,
+    needsReminder
+  };
+}
+
 export function exportBackupJson() {
+  recordBackupExported();
   return serializeBackup(state);
 }
 
@@ -929,6 +966,7 @@ export function importBackupData(incomingData, mode = 'replace') {
       consumptionLogs: incomingData.consumptionLogs || [],
       archivedItems: incomingData.archivedItems || [],
       digestAck: incomingData.digestAck || {},
+      lastBackupAt: incomingData.lastBackupAt || null,
       wishlist: incomingData.wishlist || [],
       stats: {
         extinguishedCount: incomingData.stats?.extinguishedCount || 0
