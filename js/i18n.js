@@ -19,6 +19,10 @@ const MESSAGES = {
     'header.addPen': '新增鋼筆',
     'header.addPaper': '新增紙本',
     'header.addHold': '加入暫緩',
+    'theme.auto': '自動',
+    'theme.light': '白天',
+    'theme.dark': '黑夜',
+    'theme.toast': '顯示主題：{mode}',
 
     // Common
     'common.all': '全部',
@@ -422,6 +426,10 @@ const MESSAGES = {
     'header.addPen': '新增钢笔',
     'header.addPaper': '新增纸本',
     'header.addHold': '加入暂缓',
+    'theme.auto': '自动',
+    'theme.light': '白天',
+    'theme.dark': '黑夜',
+    'theme.toast': '显示主题：{mode}',
 
     // Common
     'common.all': '全部',
@@ -825,6 +833,10 @@ const MESSAGES = {
     'header.addPen': 'Add Pen',
     'header.addPaper': 'Add Paper',
     'header.addHold': 'Add Hold',
+    'theme.auto': 'Auto',
+    'theme.light': 'Light',
+    'theme.dark': 'Dark',
+    'theme.toast': 'Theme: {mode}',
 
     // Common
     'common.all': 'All',

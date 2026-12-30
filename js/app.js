@@ -14,6 +14,74 @@ import {
   openPenModal,
   openWishlistModal
 } from './ui/inkModal.js';
+import { showToast } from './ui/toast.js';
+
+const THEME_STORAGE_KEY = 'bujo_theme_mode';
+const THEME_MODES = ['auto', 'dark', 'light'];
+const THEME_ICONS = {
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></svg>',
+  light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/></svg>',
+  dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 14.8A8.2 8.2 0 1 1 9.2 3.8a6.5 6.5 0 0 0 11 11z"/></svg>'
+};
+
+const themeMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+function getThemeMode() {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    return THEME_MODES.includes(saved) ? saved : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function applyTheme(mode) {
+  const effectiveDark = mode === 'dark' || (mode === 'auto' && Boolean(themeMq && themeMq.matches));
+  document.documentElement.setAttribute('data-theme', effectiveDark ? 'dark' : 'light');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', effectiveDark ? '#1E1D1B' : '#F7F4EF');
+
+  const btn = document.getElementById('theme-toggle-btn');
+  const iconEl = document.getElementById('theme-btn-icon');
+  const labelEl = document.getElementById('theme-btn-label');
+  const label = t(`theme.${mode}`);
+  if (iconEl) iconEl.innerHTML = THEME_ICONS[mode] || THEME_ICONS.auto;
+  if (labelEl) labelEl.textContent = label;
+  if (btn) {
+    btn.title = t('theme.toast', { mode: label });
+    btn.setAttribute('aria-label', t('theme.toast', { mode: label }));
+  }
+}
+
+function initTheme() {
+  applyTheme(getThemeMode());
+
+  const btn = document.getElementById('theme-toggle-btn');
+  if (btn) {
+    btn.addEventListener('click', () => {
+      const cur = getThemeMode();
+      const next = THEME_MODES[(THEME_MODES.indexOf(cur) + 1) % THEME_MODES.length];
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
+      applyTheme(next);
+      showToast(t('theme.toast', { mode: t(`theme.${next}`) }));
+    });
+  }
+
+  if (themeMq) {
+    const onSystemChange = () => {
+      if (getThemeMode() === 'auto') applyTheme('auto');
+    };
+    if (themeMq.addEventListener) {
+      themeMq.addEventListener('change', onSystemChange);
+    } else if (themeMq.addListener) {
+      themeMq.addListener(onSystemChange);
+    }
+  }
+}
 
 let activeTab = 'inventory';
 
@@ -58,6 +126,8 @@ function updateChromeLanguage() {
   document.querySelectorAll('[data-lang]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.lang === lang);
   });
+
+  applyTheme(getThemeMode());
 }
 
 function updateHeaderAction() {
@@ -159,6 +229,7 @@ function switchTab(nextTab) {
 
 function init() {
   mountStaticIcons();
+  initTheme();
   updateChromeLanguage();
 
   document.querySelectorAll('[data-tab]').forEach((btn) => {

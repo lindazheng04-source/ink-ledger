@@ -1,14 +1,21 @@
-/* Design Tokens: Warm Off-White Paper & Muted Ink Palette */
-:root {
+/* Design Tokens: Warm Off-White Paper (Light) & Warm Charcoal (Dark, no #000000) */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
   /* Paper & Surface Palette */
-  --bg-paper: #F7F4EE;
+  --bg-paper: #F7F4EF;
   --bg-paper-deep: #EFEAE0;
-  --bg-card: #FCFBF8;
-  --bg-card-hover: #F9F6F0;
-  --bg-subtle: #F2EDE4;
+  --bg-card: #FAF8F4;
+  --bg-card-hover: #F5F1E9;
+  --bg-subtle: #F0EBE2;
+  --bg-compare: #F8F5EE;
+  --bg-header-glass: rgba(247, 244, 239, 0.96);
+  --bg-nav-glass: rgba(250, 248, 244, 0.97);
+  --modal-backdrop: rgba(44, 43, 41, 0.42);
 
   /* Ink Typography Palette (Low-saturation charcoal & warm grays) */
-  --ink-primary: #2B2926;
+  --ink-primary: #2C2B29;
   --ink-secondary: #686259;
   --ink-muted: #989186;
   --ink-faint: #B8B1A6;
@@ -16,17 +23,31 @@
   /* Borders & Hairlines */
   --border: #E5DFD3;
   --border-strong: #D2C9B9;
-  --border-focus: #5B554C;
+  --border-focus: #354F44;
+  --swatch-border: rgba(44, 43, 41, 0.16);
+  --swatch-border-active: rgba(255, 255, 255, 0.45);
+
+  /* Primary Brand Accent (Muted Forest Green) */
+  --accent-primary: #354F44;
+  --accent-primary-hover: #293F36;
+  --on-accent: #FAF8F4;
 
   /* Muted Semantic Accents */
-  --accent-inked: #4E6655;      /* Muted moss / sage for currently inked */
-  --accent-inked-bg: #ECF0EC;
-  --accent-cooldown: #8F5B4A;   /* Muted terracotta / rust for cooldown warning */
+  --accent-inked: #354F44;
+  --accent-inked-bg: #EBF1ED;
+  --accent-inked-bg-hover: #DDE7E0;
+  --accent-inked-border: #C5D5CA;
+  --accent-cooldown: #8F5B4A;
   --accent-cooldown-bg: #F5ECE9;
-  --accent-ready: #4D6270;      /* Muted slate blue for cooldown finished */
+  --accent-cooldown-border: #DFC8C0;
+  --accent-ready: #4D6270;
   --accent-ready-bg: #EBF0F3;
+  --accent-ready-bg-hover: #DCE6EC;
+  --accent-ready-border: #C7D4DC;
   --accent-danger: #8C4440;
   --accent-danger-bg: #F6EAE9;
+  --accent-danger-bg-hover: #EEDAD8;
+  --accent-danger-border: #DFC3C1;
 
   /* Typography */
   --font-serif: "Noto Serif TC", "Songti TC", "PMingLiU", Georgia, serif;
@@ -52,4 +73,54 @@
 
   /* Subtle transition (no flashy animations) */
   --ease: 150ms ease;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Warm Charcoal Surface Palette (strictly no pure black #000000) */
+  --bg-paper: #1E1D1B;
+  --bg-paper-deep: #171614;
+  --bg-card: #282623;
+  --bg-card-hover: #302D2A;
+  --bg-subtle: #2F2D29;
+  --bg-compare: #242220;
+  --bg-header-glass: rgba(30, 29, 27, 0.96);
+  --bg-nav-glass: rgba(36, 34, 31, 0.97);
+  --modal-backdrop: rgba(18, 17, 15, 0.68);
+
+  /* Warm Off-White Ink Typography */
+  --ink-primary: #E6E2DC;
+  --ink-secondary: #B5AFA6;
+  --ink-muted: #8E887E;
+  --ink-faint: #6D6860;
+
+  /* Warm Charcoal Hairlines */
+  --border: #3A3733;
+  --border-strong: #4E4A44;
+  --border-focus: #6B9080;
+  --swatch-border: rgba(230, 226, 220, 0.22);
+  --swatch-border-active: rgba(30, 29, 27, 0.42);
+
+  /* Primary Brand Accent (Muted Sage Green) */
+  --accent-primary: #6B9080;
+  --accent-primary-hover: #7EA393;
+  --on-accent: #1E1D1B;
+
+  /* Muted Semantic Accents for Dark Mode */
+  --accent-inked: #8BB3A1;
+  --accent-inked-bg: #232F2A;
+  --accent-inked-bg-hover: #2B3933;
+  --accent-inked-border: #3E544A;
+  --accent-cooldown: #C98276;
+  --accent-cooldown-bg: #312422;
+  --accent-cooldown-border: #5A3E39;
+  --accent-ready: #8EA8B8;
+  --accent-ready-bg: #232C32;
+  --accent-ready-bg-hover: #2C373E;
+  --accent-ready-border: #3E4F5A;
+  --accent-danger: #C98276;
+  --accent-danger-bg: #312422;
+  --accent-danger-bg-hover: #3D2B28;
+  --accent-danger-border: #5A3E39;
 }

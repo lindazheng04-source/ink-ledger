@@ -62,7 +62,7 @@ a {
   position: sticky;
   top: 0;
   z-index: 20;
-  background-color: rgba(247, 244, 238, 0.96);
+  background-color: var(--bg-header-glass);
   backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--border);
 }
@@ -89,6 +89,38 @@ a {
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
+}
+
+/* Minimalist Theme Toggle Button */
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-card);
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  line-height: 1;
+  transition: border-color var(--ease), color var(--ease), background-color var(--ease);
+}
+
+.theme-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--ink-primary);
+}
+
+.theme-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.theme-btn-icon svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* Minimalist Trilingual Switcher */
@@ -119,9 +151,19 @@ a {
 }
 
 .lang-btn.is-active {
-  background-color: var(--ink-primary);
-  color: var(--bg-card);
+  background-color: var(--accent-primary);
+  color: var(--on-accent);
   font-weight: 500;
+}
+
+@media (max-width: 520px) {
+  .theme-btn {
+    padding: 5px 6px;
+  }
+
+  .theme-btn-label {
+    display: none;
+  }
 }
 
 @media (max-width: 440px) {
@@ -211,7 +253,7 @@ a {
   right: 0;
   bottom: -1px;
   height: 2px;
-  background-color: var(--ink-primary);
+  background-color: var(--accent-primary);
 }
 
 .nav-icon {
@@ -235,8 +277,8 @@ a {
 }
 
 .nav-tab.is-active .nav-count {
-  background: var(--ink-primary);
-  color: var(--bg-card);
+  background: var(--accent-primary);
+  color: var(--on-accent);
 }
 
 /* Main Content */
@@ -264,7 +306,7 @@ a {
   z-index: 25;
   height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background-color: rgba(252, 251, 248, 0.97);
+  background-color: var(--bg-nav-glass);
   backdrop-filter: blur(8px);
   border-top: 1px solid var(--border);
   display: grid;
@@ -286,12 +328,12 @@ a {
 }
 
 .bottom-tab.is-active {
-  color: var(--ink-primary);
+  color: var(--accent-primary);
   font-weight: 500;
 }
 
 .bottom-tab.is-active .nav-icon {
-  color: var(--ink-primary);
+  color: var(--accent-primary);
 }
 
 .bottom-tab .nav-icon svg {
