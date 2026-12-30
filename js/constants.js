@@ -1,26 +1,25 @@
-// Constants, Color Families, 2D Monochrome Silhouettes, and Optional Sample Data
+// Constants, Color Families, Paper Categories, 2D Monochrome Silhouettes, and Sample Data
 
 export const STORAGE_KEY = 'ink_ledger_v1';
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 export const COOLDOWN_DAYS = 30;
 export const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
 export const COLOR_FAMILIES = [
-  { id: 'blue-black', label: '藍黑色系', dot: '#283A4E' },
-  { id: 'blue',       label: '藍色系',   dot: '#3D6A96' },
-  { id: 'green',      label: '綠色系',   dot: '#3B6353' },
-  { id: 'red',        label: '紅・粉色系', dot: '#9A4850' },
-  { id: 'purple',     label: '紫色系',   dot: '#5F466B' },
-  { id: 'brown',      label: '棕・橘色系', dot: '#7B533E' },
-  { id: 'yellow',     label: '黃・金色系', dot: '#B38C40' },
-  { id: 'black',      label: '黑・灰色系', dot: '#343330' }
+  { id: 'blue-black', dot: '#283A4E' },
+  { id: 'blue',       dot: '#3D6A96' },
+  { id: 'green',      dot: '#3B6353' },
+  { id: 'red',        dot: '#9A4850' },
+  { id: 'purple',     dot: '#5F466B' },
+  { id: 'brown',      dot: '#7B533E' },
+  { id: 'yellow',     dot: '#B38C40' },
+  { id: 'black',      dot: '#343330' }
 ];
 
-export const FAMILY_MAP = Object.fromEntries(
-  COLOR_FAMILIES.map((f) => [f.id, f])
-);
+export const PAPER_LAYOUTS = ['lined', 'grid', 'blank', 'patterned'];
+export const PAPER_TYPES = ['daily', 'specialty'];
 
-// 2D Flat Monochrome SVG Silhouettes (minimalist black-and-white ink ledger aesthetic)
+// 2D Flat Monochrome SVG Silhouettes (minimalist black-and-white stationery ledger aesthetic)
 export const ICONS = {
   // Flat 2D silhouette of a fountain pen nib
   nib: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -34,7 +33,15 @@ export const ICONS = {
     <path d="M6.5 14.5h11"/>
   </svg>`,
 
-  // Flat 2D silhouette of an hourglass (cooldown timer)
+  // Flat 2D silhouette of a tear-off writing pad / stacked paper sheets
+  paper: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+    <path d="M5.5 3.5h11v15.5h-11z"/>
+    <path d="M5.5 6.8h11"/>
+    <path d="M8.5 10.5h5M8.5 14h5"/>
+    <path d="M18.5 6.5v14h-10"/>
+  </svg>`,
+
+  // Flat 2D silhouette of an hourglass (30-day hold timer)
   hourglass: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
     <path d="M6 3h12M6 21h12"/>
     <path d="M7.5 3v4.2L12 12l4.5-4.8V3"/>
@@ -205,6 +212,38 @@ export function createSampleData() {
         timestamp: now - 5 * day
       }
     ],
+    papers: [
+      {
+        id: 'sample-paper-1',
+        name: '橫線拍紙本 A5',
+        layout: 'lined',
+        paperType: 'daily',
+        totalSheets: 50,
+        remainingSheets: 38,
+        createdAt: now - 35 * day,
+        updatedAt: now - 1 * day
+      },
+      {
+        id: 'sample-paper-2',
+        name: '5mm 方格筆記本',
+        layout: 'grid',
+        paperType: 'daily',
+        totalSheets: 80,
+        remainingSheets: 64,
+        createdAt: now - 50 * day,
+        updatedAt: now - 3 * day
+      },
+      {
+        id: 'sample-paper-3',
+        name: '巴川紙便簽本',
+        layout: 'blank',
+        paperType: 'specialty',
+        totalSheets: 50,
+        remainingSheets: 42,
+        createdAt: now - 20 * day,
+        updatedAt: now - 4 * day
+      }
+    ],
     wishlist: [
       {
         id: 'sample-wish-1',
@@ -212,7 +251,7 @@ export function createSampleData() {
         name: '蒼墨 Souboku',
         family: 'blue-black',
         hex: '#284C5E',
-        note: '防水顏料墨水，但其實月夜和山鳥都還沒寫完一半。',
+        note: '防水顏料墨水，先留待 30 天後再決定。',
         createdAt: now - 8 * day,
         cooldownEndsAt: now + 22 * day
       },
@@ -222,7 +261,7 @@ export function createSampleData() {
         name: 'Oxblood',
         family: 'red',
         hex: '#6B2428',
-        note: '深暗酒紅，已滿 30 天冷靜期，可重新評估是否真的需要。',
+        note: '深暗酒紅，已滿 30 天暫緩期。',
         createdAt: now - 32 * day,
         cooldownEndsAt: now - 2 * day
       }

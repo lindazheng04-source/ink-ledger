@@ -1180,3 +1180,73 @@
   border-radius: var(--radius-xs);
   white-space: nowrap;
 }
+
+/* Papers Page (Minimalist Whole-Pad Tracker) */
+.filter-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-group-label {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  min-width: 34px;
+  letter-spacing: 0.03em;
+}
+
+.paper-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  transition: border-color var(--ease), opacity var(--ease);
+}
+
+.paper-card:hover {
+  border-color: var(--border-strong);
+}
+
+.paper-card.is-depleted {
+  opacity: 0.6;
+  background-color: var(--bg-paper);
+  border-style: dashed;
+}
+
+.tag-specialty {
+  color: var(--ink-primary);
+  background-color: var(--bg-card);
+  border-color: var(--border-focus);
+  font-weight: 500;
+}
+
+.tag-finished {
+  color: var(--ink-muted);
+  background-color: var(--bg-paper-deep);
+  border-color: var(--border-strong);
+}
+
+.paper-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.btn-minus-one {
+  min-width: 78px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.btn-plus-one {
+  font-family: var(--font-mono);
+  min-width: 40px;
+}

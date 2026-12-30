@@ -1,5 +1,6 @@
 // Pens View: Manage Fountain Pens, Default Fill Capacity, Quick Inking, and Recent Inking History
 import { ICONS } from '../constants.js';
+import { t } from '../i18n.js';
 import {
   deletePen,
   formatMl,
@@ -40,16 +41,16 @@ export function renderPensView(container) {
 
   const pillsHtml = `
     <button type="button" class="pill ${viewState.filter === 'all' ? 'is-active' : ''}" data-pen-filter="all">
-      <span>全部鋼筆</span>
+      <span>${escapeHtml(t('pens.filterAll'))}</span>
       <span class="pill-count">${stats.totalPens}</span>
     </button>
     <button type="button" class="pill ${viewState.filter === 'inked' ? 'is-active' : ''}" data-pen-filter="inked">
       <span style="display:inline-flex;width:12px;height:12px;">${ICONS.nib}</span>
-      <span>上墨中</span>
+      <span>${escapeHtml(t('pens.filterInked'))}</span>
       <span class="pill-count">${stats.inkedPens}</span>
     </button>
     <button type="button" class="pill ${viewState.filter === 'empty' ? 'is-active' : ''}" data-pen-filter="empty">
-      <span>空筆閒置</span>
+      <span>${escapeHtml(t('pens.filterEmpty'))}</span>
       <span class="pill-count">${Math.max(0, stats.totalPens - stats.inkedPens)}</span>
     </button>
   `;
@@ -59,11 +60,11 @@ export function renderPensView(container) {
     listHtml = `
       <div class="empty-state">
         <span class="empty-icon">${ICONS.nib}</span>
-        <h2 class="empty-title">尚未建立鋼筆清單</h2>
-        <p class="empty-desc">新增常用鋼筆與單次上墨容量（ml），之後在墨水庫或此頁上墨即可直接點選並自動扣除墨水容量。</p>
+        <h2 class="empty-title">${escapeHtml(t('pens.emptyTitle'))}</h2>
+        <p class="empty-desc">${escapeHtml(t('pens.emptyDesc'))}</p>
         <button type="button" class="btn btn-primary" data-action="add-first-pen">
           ${ICONS.plus}
-          <span>新增第一支鋼筆</span>
+          <span>${escapeHtml(t('pens.addFirst'))}</span>
         </button>
       </div>
     `;
@@ -71,8 +72,8 @@ export function renderPensView(container) {
     listHtml = `
       <div class="empty-state">
         <span class="empty-icon">${ICONS.nib}</span>
-        <h2 class="empty-title">此狀態下沒有鋼筆</h2>
-        <button type="button" class="btn btn-secondary btn-sm" data-pen-filter="all">顯示全部鋼筆</button>
+        <h2 class="empty-title">${escapeHtml(t('pens.noMatchTitle'))}</h2>
+        <button type="button" class="btn btn-secondary btn-sm" data-pen-filter="all">${escapeHtml(t('pens.showAll'))}</button>
       </div>
     `;
   } else {
@@ -84,8 +85,8 @@ export function renderPensView(container) {
     ? `
       <div class="filter-panel">
         <h2 class="section-heading">
-          <span>近期上墨紀錄</span>
-          <span class="form-hint">最新 ${recentLogs.length} 筆</span>
+          <span>${escapeHtml(t('pens.recentLogs'))}</span>
+          <span class="form-hint">${escapeHtml(t('pens.latestLogsHint', { n: recentLogs.length }))}</span>
         </h2>
         <div class="log-list">
           ${recentLogs
@@ -107,23 +108,26 @@ export function renderPensView(container) {
     `
     : '';
 
+  const unitPen = t('pens.unitPen');
+  const unitTimes = t('pens.unitTimes');
+
   container.innerHTML = `
-    <div class="summary-strip" aria-label="鋼筆統計">
+    <div class="summary-strip" aria-label="${escapeHtml(t('nav.pens'))}">
       <div class="summary-cell">
-        <span class="summary-label">持有鋼筆</span>
-        <span class="summary-value">${stats.totalPens}<small>支</small></span>
+        <span class="summary-label">${escapeHtml(t('pens.statTotal'))}</span>
+        <span class="summary-value">${stats.totalPens}${unitPen ? `<small>${escapeHtml(unitPen)}</small>` : ''}</span>
       </div>
       <div class="summary-cell">
-        <span class="summary-label">上墨中</span>
-        <span class="summary-value">${stats.inkedPens}<small>支</small></span>
+        <span class="summary-label">${escapeHtml(t('pens.statInked'))}</span>
+        <span class="summary-value">${stats.inkedPens}${unitPen ? `<small>${escapeHtml(unitPen)}</small>` : ''}</span>
       </div>
       <div class="summary-cell">
-        <span class="summary-label">上墨紀錄</span>
-        <span class="summary-value">${stats.totalFills}<small>次</small></span>
+        <span class="summary-label">${escapeHtml(t('pens.statLogs'))}</span>
+        <span class="summary-value">${stats.totalFills}${unitTimes ? `<small>${escapeHtml(unitTimes)}</small>` : ''}</span>
       </div>
     </div>
 
-    <div class="filter-pills" role="group" aria-label="篩選鋼筆狀態">
+    <div class="filter-pills" role="group">
       ${pillsHtml}
     </div>
 
@@ -148,7 +152,7 @@ function renderPenCard(pen, inkMap) {
     : `
       <div class="swatch-block">
         <div class="swatch-empty-pen" aria-hidden="true">${ICONS.nib}</div>
-        <span class="swatch-hex">空筆</span>
+        <span class="swatch-hex">${escapeHtml(t('pens.emptySwatch'))}</span>
       </div>
     `;
 
@@ -163,9 +167,9 @@ function renderPenCard(pen, inkMap) {
             <h2 class="ink-name">${escapeHtml(pen.name)}</h2>
           </div>
           <div class="ink-badges">
-            ${pen.nib ? `<span class="tag">${escapeHtml(pen.nib)} 尖</span>` : ''}
-            <span class="tag">容量 ${formatMl(pen.fillCapacityMl)} ml</span>
-            ${isInked ? `<span class="tag tag-inked">${ICONS.nib}<span>上墨中</span></span>` : ''}
+            ${pen.nib ? `<span class="tag">${escapeHtml(t('pens.nibTag', { nib: pen.nib }))}</span>` : ''}
+            <span class="tag">${escapeHtml(t('pens.capTag', { ml: formatMl(pen.fillCapacityMl) }))}</span>
+            ${isInked ? `<span class="tag tag-inked">${ICONS.nib}<span>${escapeHtml(t('inv.badgeInked'))}</span></span>` : ''}
           </div>
         </div>
 
@@ -173,11 +177,11 @@ function renderPenCard(pen, inkMap) {
           isInked
             ? `
               <div class="pen-loaded-box">
-                <span class="pen-loaded-name">目前墨水：${escapeHtml(loadedInk.name)} <span style="color:var(--ink-muted);font-weight:400;">· ${escapeHtml(loadedInk.brand)}</span></span>
-                <span class="pen-loaded-meta">${pen.lastInkedAt ? formatShortDate(pen.lastInkedAt) : '上墨中'}</span>
+                <span class="pen-loaded-name">${escapeHtml(t('pens.loadedInk', { name: loadedInk.name }))} <span style="color:var(--ink-muted);font-weight:400;">· ${escapeHtml(loadedInk.brand)}</span></span>
+                <span class="pen-loaded-meta">${pen.lastInkedAt ? formatShortDate(pen.lastInkedAt) : escapeHtml(t('inv.badgeInked'))}</span>
               </div>
             `
-            : `<p class="form-hint" style="margin:0;">目前為空筆閒置，點下方按鈕可直接選墨上墨並扣墨。</p>`
+            : `<p class="form-hint" style="margin:0;">${escapeHtml(t('pens.idleHint'))}</p>`
         }
 
         ${pen.note ? `<p class="ink-note">${escapeHtml(pen.note)}</p>` : ''}
@@ -185,16 +189,16 @@ function renderPenCard(pen, inkMap) {
         <div class="ink-actions">
           <button type="button" class="btn btn-xs btn-secondary" data-action="ink-this-pen" data-id="${escapeHtml(pen.id)}">
             ${ICONS.drop}
-            <span>${isInked ? '補墨 / 換墨' : '選擇墨水上墨'}</span>
+            <span>${escapeHtml(isInked ? t('pens.actionRefill') : t('pens.actionInk'))}</span>
           </button>
           ${
             isInked
-              ? `<button type="button" class="btn btn-xs btn-ghost" data-action="unink-pen" data-id="${escapeHtml(pen.id)}">洗筆卸墨</button>`
+              ? `<button type="button" class="btn btn-xs btn-ghost" data-action="unink-pen" data-id="${escapeHtml(pen.id)}">${escapeHtml(t('pens.actionUnink'))}</button>`
               : ''
           }
           <span class="ink-actions-spacer"></span>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="edit-pen" data-id="${escapeHtml(pen.id)}">編輯</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="delete-pen" data-id="${escapeHtml(pen.id)}" style="color:var(--accent-danger);">刪除</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="edit-pen" data-id="${escapeHtml(pen.id)}">${escapeHtml(t('common.edit'))}</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="delete-pen" data-id="${escapeHtml(pen.id)}" style="color:var(--accent-danger);">${escapeHtml(t('common.delete'))}</button>
         </div>
       </div>
     </article>
@@ -218,7 +222,7 @@ function bindPensEvents(container) {
     btn.addEventListener('click', () => {
       const { inks } = getState();
       if (inks.length === 0) {
-        showToast('墨水庫目前是空的，請先新增墨水再上墨');
+        showToast(t('pens.toastNoInks'));
         return;
       }
       openInkingModal({ penId: btn.dataset.id });
@@ -229,7 +233,7 @@ function bindPensEvents(container) {
     btn.addEventListener('click', () => {
       const pen = (getState().pens || []).find((p) => p.id === btn.dataset.id);
       if (uninkPen(btn.dataset.id) && pen) {
-        showToast(`已將「${formatPenDisplayName(pen)}」標記為洗筆卸墨`);
+        showToast(t('pens.toastUninked', { name: formatPenDisplayName(pen) }));
       }
     });
   });
@@ -246,13 +250,13 @@ function bindPensEvents(container) {
       const pen = (getState().pens || []).find((p) => p.id === btn.dataset.id);
       if (!pen) return;
       openConfirmModal({
-        title: '刪除鋼筆資料',
-        message: `確定要刪除「${formatPenDisplayName(pen)}」嗎？已記錄的歷史上墨日誌仍會保留。`,
-        confirmLabel: '確認刪除',
+        title: t('pens.confirmDeleteTitle'),
+        message: t('pens.confirmDeleteMsg', { name: formatPenDisplayName(pen) }),
+        confirmLabel: t('inv.confirmDeleteBtn'),
         danger: true,
         onConfirm: () => {
           deletePen(pen.id);
-          showToast(`已刪除「${pen.name}」`);
+          showToast(t('pens.toastDeleted', { name: pen.name }));
         }
       });
     });

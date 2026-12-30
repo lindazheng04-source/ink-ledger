@@ -1,8 +1,18 @@
 // Pure Storage & JSON Backup Serialization / Validation Module (Zero DOM dependencies)
-import { STORAGE_KEY, BACKUP_VERSION, COLOR_FAMILIES, COOLDOWN_MS } from './constants.js';
+import {
+  STORAGE_KEY,
+  BACKUP_VERSION,
+  COLOR_FAMILIES,
+  PAPER_LAYOUTS,
+  PAPER_TYPES,
+  COOLDOWN_MS
+} from './constants.js';
 import { normalizeHex } from './colorExtractor.js';
+import { t } from './i18n.js';
 
 const VALID_FAMILIES = new Set(COLOR_FAMILIES.map((f) => f.id));
+const VALID_PAPER_LAYOUTS = new Set(PAPER_LAYOUTS);
+const VALID_PAPER_TYPES = new Set(PAPER_TYPES);
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -13,6 +23,7 @@ export function createEmptyState() {
     inks: [],
     pens: [],
     inkingLogs: [],
+    papers: [],
     wishlist: [],
     stats: {
       extinguishedCount: 0
@@ -49,8 +60,8 @@ function sanitizeInk(raw) {
 
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('ink'),
-    brand: brand || '未標註品牌',
-    name: name || '未命名墨水',
+    brand: brand || t('common.unlabeledBrand'),
+    name: name || t('common.unnamedInk'),
     family: VALID_FAMILIES.has(raw.family) ? raw.family : 'black',
     hex: normalizeHex(raw.hex) || '#2F3E4E',
     capacityMl,
@@ -100,12 +111,40 @@ function sanitizeInkingLog(raw) {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('log'),
     inkId: typeof raw.inkId === 'string' ? raw.inkId : '',
     penId: typeof raw.penId === 'string' ? raw.penId : '',
-    penLabel: String(raw.penLabel || '未命名鋼筆').trim().slice(0, 120),
-    inkLabel: String(raw.inkLabel || '未命名墨水').trim().slice(0, 120),
+    penLabel: String(raw.penLabel || t('common.unnamedPen')).trim().slice(0, 120),
+    inkLabel: String(raw.inkLabel || t('common.unnamedInk')).trim().slice(0, 120),
     inkHex: normalizeHex(raw.inkHex) || '#2F3E4E',
     amountMl: Number.isFinite(amountNum) && amountNum >= 0 ? round2(amountNum) : 0,
     deducted: raw.deducted !== false,
     timestamp: Number.isFinite(Number(raw.timestamp)) ? Number(raw.timestamp) : Date.now()
+  };
+}
+
+function sanitizePaper(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = String(raw.name || '').trim();
+  if (!name) return null;
+
+  const totalNum = Math.round(Number(raw.totalSheets));
+  const totalSheets = Number.isFinite(totalNum) && totalNum > 0
+    ? Math.min(10000, totalNum)
+    : 50;
+
+  const remNum = raw.remainingSheets !== undefined ? Math.round(Number(raw.remainingSheets)) : totalSheets;
+  const remainingSheets = Number.isFinite(remNum)
+    ? Math.max(0, Math.min(totalSheets, remNum))
+    : totalSheets;
+
+  const now = Date.now();
+  return {
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('paper'),
+    name: name.slice(0, 120),
+    layout: VALID_PAPER_LAYOUTS.has(raw.layout) ? raw.layout : 'blank',
+    paperType: VALID_PAPER_TYPES.has(raw.paperType) ? raw.paperType : 'daily',
+    totalSheets,
+    remainingSheets,
+    createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : now,
+    updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : now
   };
 }
 
@@ -122,8 +161,8 @@ function sanitizeWishlistItem(raw) {
 
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('wish'),
-    brand: brand || '未標註品牌',
-    name: name || '未命名墨水',
+    brand: brand || t('common.unlabeledBrand'),
+    name: name || t('common.unnamedInk'),
     family: VALID_FAMILIES.has(raw.family) ? raw.family : 'black',
     hex: normalizeHex(raw.hex) || '#2F3E4E',
     note: typeof raw.note === 'string' ? raw.note.trim().slice(0, 500) : '',
@@ -156,6 +195,7 @@ export function saveState(state) {
     inks: state.inks,
     pens: state.pens || [],
     inkingLogs: (state.inkingLogs || []).slice(0, 200),
+    papers: state.papers || [],
     wishlist: state.wishlist,
     stats: {
       extinguishedCount: Math.max(0, Number(state.stats?.extinguishedCount) || 0)
@@ -176,6 +216,10 @@ function normalizeStateObject(obj) {
   const inkingLogs = Array.isArray(obj.inkingLogs)
     ? obj.inkingLogs.map(sanitizeInkingLog).filter(Boolean).slice(0, 200)
     : [];
+  // Backwards compatible: older backups without papers default to []
+  const papers = Array.isArray(obj.papers)
+    ? obj.papers.map(sanitizePaper).filter(Boolean)
+    : [];
   const wishlist = Array.isArray(obj.wishlist)
     ? obj.wishlist.map(sanitizeWishlistItem).filter(Boolean)
     : [];
@@ -186,6 +230,7 @@ function normalizeStateObject(obj) {
     inks,
     pens,
     inkingLogs,
+    papers,
     wishlist,
     stats: { extinguishedCount },
     updatedAt
@@ -201,6 +246,7 @@ export function serializeBackup(state) {
       inks: state.inks,
       pens: state.pens || [],
       inkingLogs: state.inkingLogs || [],
+      papers: state.papers || [],
       wishlist: state.wishlist,
       stats: {
         extinguishedCount: state.stats?.extinguishedCount || 0
@@ -212,24 +258,29 @@ export function serializeBackup(state) {
 
 export function parseAndValidateBackup(jsonText) {
   if (typeof jsonText !== 'string' || !jsonText.trim()) {
-    return { ok: false, error: '檔案內容為空。' };
+    return { ok: false, error: t('err.emptyFile') };
   }
 
   let parsed;
   try {
     parsed = JSON.parse(jsonText);
   } catch {
-    return { ok: false, error: 'JSON 格式不正確，請確認是否為本系統匯出的備份檔。' };
+    return { ok: false, error: t('err.invalidJson') };
   }
 
   if (!parsed || typeof parsed !== 'object') {
-    return { ok: false, error: '備份檔結構無效。' };
+    return { ok: false, error: t('err.invalidStructure') };
   }
 
-  // Accept either wrapped envelope { app, version, data } or raw { inks, pens, wishlist }
+  // Accept either wrapped envelope { app, version, data } or raw { inks, pens, papers, wishlist }
   const source = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
-  if (!Array.isArray(source.inks) && !Array.isArray(source.wishlist) && !Array.isArray(source.pens)) {
-    return { ok: false, error: '找不到有效的墨水庫（inks）、鋼筆（pens）或冷靜清單（wishlist）資料。' };
+  if (
+    !Array.isArray(source.inks) &&
+    !Array.isArray(source.wishlist) &&
+    !Array.isArray(source.pens) &&
+    !Array.isArray(source.papers)
+  ) {
+    return { ok: false, error: t('err.noValidData') };
   }
 
   const normalized = normalizeStateObject(source);
@@ -239,6 +290,7 @@ export function parseAndValidateBackup(jsonText) {
     summary: {
       inkCount: normalized.inks.length,
       penCount: normalized.pens.length,
+      paperCount: normalized.papers.length,
       logCount: normalized.inkingLogs.length,
       wishlistCount: normalized.wishlist.length,
       extinguishedCount: normalized.stats.extinguishedCount,
@@ -264,6 +316,14 @@ export function mergeState(current, incoming) {
     }
   }
 
+  const paperMap = new Map((current.papers || []).map((item) => [item.id, item]));
+  for (const inc of incoming.papers || []) {
+    const existing = paperMap.get(inc.id);
+    if (!existing || (inc.updatedAt || 0) >= (existing.updatedAt || 0)) {
+      paperMap.set(inc.id, inc);
+    }
+  }
+
   const logMap = new Map((current.inkingLogs || []).map((item) => [item.id, item]));
   for (const inc of incoming.inkingLogs || []) {
     if (!logMap.has(inc.id)) {
@@ -284,6 +344,7 @@ export function mergeState(current, incoming) {
   return {
     inks: Array.from(inkMap.values()),
     pens: Array.from(penMap.values()),
+    papers: Array.from(paperMap.values()),
     inkingLogs: mergedLogs,
     wishlist: Array.from(wishMap.values()),
     stats: {

@@ -1,4 +1,5 @@
 // Client-side Dominant Ink Color Extractor (Paper-aware Canvas Histogram + Clustering)
+import { t } from './i18n.js';
 
 export function normalizeHex(input) {
   if (typeof input !== 'string') return null;
@@ -150,7 +151,7 @@ function loadImageFromFile(file) {
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('無法讀取圖片，請確認檔案格式。'));
+      reject(new Error(t('err.imageRead')));
     };
     img.src = url;
   });
@@ -278,7 +279,7 @@ export async function extractColorsFromFile(file, previewCanvas = null) {
 
   const clusters = clusterBins(activeBins, 30);
   if (!clusters.length) {
-    throw new Error('圖片中無法偵測到有效色彩，請換一張色卡照片。');
+    throw new Error(t('err.noColorDetected'));
   }
 
   const topClusters = clusters.slice(0, 5);

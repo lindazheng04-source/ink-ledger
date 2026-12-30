@@ -1,17 +1,25 @@
-// Main Application Controller: 4-Tab Switching, Icon Mounting, and Store Subscription
+// Main Application Controller: 5-Tab Switching, Trilingual Switcher, Icon Mounting, and Store Subscription
 import { ICONS } from './constants.js';
+import { getLanguage, setLanguage, subscribeLanguage, t } from './i18n.js';
 import { getState, subscribe } from './store.js';
 import { renderInventoryView } from './ui/inventoryView.js';
 import { renderPensView } from './ui/pensView.js';
+import { renderPapersView } from './ui/papersView.js';
 import { renderWishlistView } from './ui/wishlistView.js';
 import { renderDataView } from './ui/dataView.js';
-import { openInkModal, openPenModal, openWishlistModal } from './ui/inkModal.js';
+import {
+  openInkModal,
+  openPaperModal,
+  openPenModal,
+  openWishlistModal
+} from './ui/inkModal.js';
 
 let activeTab = 'inventory';
 
 const views = {
   inventory: document.getElementById('view-inventory'),
   pens: document.getElementById('view-pens'),
+  papers: document.getElementById('view-papers'),
   wishlist: document.getElementById('view-wishlist'),
   data: document.getElementById('view-data')
 };
@@ -31,6 +39,25 @@ function mountStaticIcons() {
   });
 }
 
+function updateChromeLanguage() {
+  const lang = getLanguage();
+  document.documentElement.lang = lang;
+  document.title = t('app.pageTitle');
+
+  const brandTitle = document.getElementById('brand-title');
+  const brandSubtitle = document.getElementById('brand-subtitle');
+  if (brandTitle) brandTitle.textContent = t('app.title');
+  if (brandSubtitle) brandSubtitle.textContent = t('app.subtitle');
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.dataset.i18n);
+  });
+
+  document.querySelectorAll('[data-lang]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.lang === lang);
+  });
+}
+
 function updateHeaderAction() {
   const addBtn = document.getElementById('header-add-btn');
   const addLabel = document.getElementById('header-add-label');
@@ -38,25 +65,30 @@ function updateHeaderAction() {
 
   if (activeTab === 'inventory') {
     addBtn.hidden = false;
-    addLabel.textContent = '記錄墨水';
+    addLabel.textContent = t('header.addInk');
   } else if (activeTab === 'pens') {
     addBtn.hidden = false;
-    addLabel.textContent = '新增鋼筆';
+    addLabel.textContent = t('header.addPen');
+  } else if (activeTab === 'papers') {
+    addBtn.hidden = false;
+    addLabel.textContent = t('header.addPaper');
   } else if (activeTab === 'wishlist') {
     addBtn.hidden = false;
-    addLabel.textContent = '加入冷靜清單';
+    addLabel.textContent = t('header.addHold');
   } else {
     addBtn.hidden = true;
   }
 }
 
 function updateTabCounts() {
-  const { inks = [], pens = [], wishlist = [] } = getState();
+  const { inks = [], pens = [], papers = [], wishlist = [] } = getState();
   const invCount = document.getElementById('top-count-inventory');
   const penCount = document.getElementById('top-count-pens');
+  const paperCount = document.getElementById('top-count-papers');
   const wishCount = document.getElementById('top-count-wishlist');
   if (invCount) invCount.textContent = String(inks.length);
   if (penCount) penCount.textContent = String(pens.length);
+  if (paperCount) paperCount.textContent = String(papers.length);
   if (wishCount) wishCount.textContent = String(wishlist.length);
 }
 
@@ -68,6 +100,8 @@ function renderActiveView() {
     renderInventoryView(views.inventory);
   } else if (activeTab === 'pens') {
     renderPensView(views.pens);
+  } else if (activeTab === 'papers') {
+    renderPapersView(views.papers);
   } else if (activeTab === 'wishlist') {
     renderWishlistView(views.wishlist);
   } else if (activeTab === 'data') {
@@ -95,9 +129,14 @@ function switchTab(nextTab) {
 
 function init() {
   mountStaticIcons();
+  updateChromeLanguage();
 
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  document.querySelectorAll('[data-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => setLanguage(btn.dataset.lang));
   });
 
   const headerAddBtn = document.getElementById('header-add-btn');
@@ -105,6 +144,8 @@ function init() {
     headerAddBtn.addEventListener('click', () => {
       if (activeTab === 'pens') {
         openPenModal(null);
+      } else if (activeTab === 'papers') {
+        openPaperModal(null);
       } else if (activeTab === 'wishlist') {
         openWishlistModal();
       } else {
@@ -114,6 +155,11 @@ function init() {
   }
 
   subscribe(() => {
+    renderActiveView();
+  });
+
+  subscribeLanguage(() => {
+    updateChromeLanguage();
     renderActiveView();
   });
 

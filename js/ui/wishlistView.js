@@ -1,8 +1,10 @@
-// Wishlist View: 30-Day Anti-Impulse Cooldown & Automatic Same-Family Owned Ink Comparison
-import { COOLDOWN_DAYS, FAMILY_MAP, ICONS } from '../constants.js';
+// Hold List View: Neutral 30-Day Hold Timer & Automatic Same-Family Owned Ink Comparison
+import { COOLDOWN_DAYS, ICONS } from '../constants.js';
+import { getFamilyLabel, t } from '../i18n.js';
 import {
   extendWishlistCooldown,
   extinguishWishlistItem,
+  formatMl,
   getCooldownStatus,
   getSameFamilyOwnedInks,
   getState
@@ -11,42 +13,42 @@ import { openConfirmModal, openPromoteModal, openWishlistModal } from './inkModa
 import { escapeHtml, showToast } from './toast.js';
 
 export function renderSameFamilyCompareHtml(familyId, targetHex) {
-  const familyLabel = FAMILY_MAP[familyId]?.label || '此色系';
+  const familyLabel = getFamilyLabel(familyId);
   const owned = getSameFamilyOwnedInks(familyId, targetHex);
 
   if (owned.length === 0) {
     return `
       <div class="compare-box">
         <div class="compare-title">
-          <span>同色系比對 · 尚未持有「${escapeHtml(familyLabel)}」</span>
+          <span>${escapeHtml(t('hold.compareNoneTitle', { family: familyLabel }))}</span>
         </div>
-        <p class="compare-summary">墨水庫中目前沒有同色系收藏，但仍建議經過 ${COOLDOWN_DAYS} 天冷靜期確認是否真的需要。</p>
+        <p class="compare-summary">${escapeHtml(t('hold.compareNoneDesc', { days: COOLDOWN_DAYS }))}</p>
       </div>
     `;
   }
 
-  const totalMl = Math.round(owned.reduce((acc, i) => acc + i.remainingMl, 0) * 10) / 10;
+  const totalMl = formatMl(owned.reduce((acc, i) => acc + i.remainingMl, 0));
 
   return `
     <div class="compare-box has-overlap">
       <div class="compare-title">
-        <span>防囤貨提醒 · 你已擁有 ${owned.length} 瓶「${escapeHtml(familyLabel)}」</span>
+        <span>${escapeHtml(t('hold.compareHasTitle', { n: owned.length, family: familyLabel }))}</span>
       </div>
-      <p class="compare-summary">同色系庫存合計尚餘約 ${totalMl} ml。以下左側為想買的新色，右側為你已擁有的墨水：</p>
+      <p class="compare-summary">${escapeHtml(t('hold.compareHasDesc', { ml: totalMl }))}</p>
       <div class="compare-grid">
         ${owned
           .map(
             (ink) => `
           <div class="compare-pair">
-            <div class="swatch-split" title="左：欲購 ${escapeHtml(targetHex)} / 右：已有 ${escapeHtml(ink.hex)}">
+            <div class="swatch-split" title="${escapeHtml(targetHex)} / ${escapeHtml(ink.hex)}">
               <span style="background-color:${escapeHtml(targetHex)};"></span>
               <span style="background-color:${escapeHtml(ink.hex)};"></span>
             </div>
             <div class="compare-info">
               <div class="compare-ink-name">${escapeHtml(ink.brand)} · ${escapeHtml(ink.name)}</div>
-              <div class="compare-ink-meta">${escapeHtml(ink.hex)} · 剩餘 ${ink.remainingPct}% (${ink.remainingMl} ml)</div>
+              <div class="compare-ink-meta">${escapeHtml(t('hold.compareMeta', { hex: ink.hex, pct: ink.remainingPct, ml: formatMl(ink.remainingMl) }))}</div>
             </div>
-            ${ink.similarityLabel ? `<span class="similarity-note">${escapeHtml(ink.similarityLabel)}</span>` : ''}
+            ${ink.similarityKey ? `<span class="similarity-note">${escapeHtml(t(ink.similarityKey))}</span>` : ''}
           </div>
         `
           )
@@ -66,9 +68,8 @@ export function renderWishlistView(container) {
   }));
 
   const readyCount = evaluated.filter((e) => e.status.isReady).length;
-  const coolingCount = evaluated.length - readyCount;
+  const holdingCount = evaluated.length - readyCount;
 
-  // Sort: ready items first, then shortest remaining cooldown
   evaluated.sort((a, b) => {
     if (a.status.isReady !== b.status.isReady) return a.status.isReady ? -1 : 1;
     return a.status.remainingMs - b.status.remainingMs;
@@ -79,11 +80,11 @@ export function renderWishlistView(container) {
     listHtml = `
       <div class="empty-state">
         <span class="empty-icon">${ICONS.hourglass}</span>
-        <h2 class="empty-title">目前沒有等待冷靜的墨水</h2>
-        <p class="empty-desc">看到心動的新墨水時，先放進這裡比對已擁有的同色系庫存，並強制冷靜 ${COOLDOWN_DAYS} 天再決定。</p>
+        <h2 class="empty-title">${escapeHtml(t('hold.emptyTitle'))}</h2>
+        <p class="empty-desc">${escapeHtml(t('hold.emptyDesc', { days: COOLDOWN_DAYS }))}</p>
         <button type="button" class="btn btn-primary" data-action="add-wishlist">
           ${ICONS.plus}
-          <span>加入想買的墨水</span>
+          <span>${escapeHtml(t('hold.addFirst'))}</span>
         </button>
       </div>
     `;
@@ -91,19 +92,21 @@ export function renderWishlistView(container) {
     listHtml = `<div class="card-list">${evaluated.map(renderWishCard).join('')}</div>`;
   }
 
+  const unitBottle = t('hold.unitBottle');
+
   container.innerHTML = `
-    <div class="summary-strip" aria-label="冷靜清單統計">
+    <div class="summary-strip" aria-label="${escapeHtml(t('nav.wishlist'))}">
       <div class="summary-cell">
-        <span class="summary-label">冷靜倒數中</span>
-        <span class="summary-value">${coolingCount}<small>瓶</small></span>
+        <span class="summary-label">${escapeHtml(t('hold.statHolding'))}</span>
+        <span class="summary-value">${holdingCount}${unitBottle ? `<small>${escapeHtml(unitBottle)}</small>` : ''}</span>
       </div>
       <div class="summary-cell">
-        <span class="summary-label">期滿可評估</span>
-        <span class="summary-value">${readyCount}<small>瓶</small></span>
+        <span class="summary-label">${escapeHtml(t('hold.statReady'))}</span>
+        <span class="summary-value">${readyCount}${unitBottle ? `<small>${escapeHtml(unitBottle)}</small>` : ''}</span>
       </div>
       <div class="summary-cell">
-        <span class="summary-label">已成功滅火</span>
-        <span class="summary-value">${stats?.extinguishedCount || 0}<small>瓶</small></span>
+        <span class="summary-label">${escapeHtml(t('hold.statPassed'))}</span>
+        <span class="summary-value">${stats?.extinguishedCount || 0}${unitBottle ? `<small>${escapeHtml(unitBottle)}</small>` : ''}</span>
       </div>
     </div>
 
@@ -114,12 +117,12 @@ export function renderWishlistView(container) {
 }
 
 function renderWishCard({ item, status }) {
-  const familyLabel = FAMILY_MAP[item.family]?.label || '未分類';
+  const familyLabel = getFamilyLabel(item.family);
   const countdownText = status.isReady
-    ? `${COOLDOWN_DAYS} 天冷靜期滿 · 可重新評估`
+    ? t('hold.countdownReady', { days: COOLDOWN_DAYS })
     : status.remainingDays <= 1 && status.remainingHours < 24
-      ? `冷靜期剩餘 ${status.remainingHours} 小時`
-      : `冷靜期剩餘 ${status.remainingDays} 天`;
+      ? t('hold.countdownHours', { hours: status.remainingHours })
+      : t('hold.countdownDays', { days: status.remainingDays });
 
   return `
     <article class="wish-card" data-wish-id="${escapeHtml(item.id)}">
@@ -137,7 +140,7 @@ function renderWishCard({ item, status }) {
             <div class="ink-badges">
               <span class="tag">${escapeHtml(familyLabel)}</span>
               <span class="tag ${status.isReady ? 'tag-ready' : 'tag-cooldown'}">
-                ${status.isReady ? '期滿可評估' : '冷靜中'}
+                ${escapeHtml(status.isReady ? t('hold.badgeReady') : t('hold.badgeHolding'))}
               </span>
             </div>
           </div>
@@ -152,7 +155,7 @@ function renderWishCard({ item, status }) {
             <span>${escapeHtml(countdownText)}</span>
           </span>
           <span class="cooldown-date">
-            ${status.isReady ? `已於 ${status.unlockDateStr} 解鎖` : `解鎖日 ${status.unlockDateStr}`}
+            ${escapeHtml(status.isReady ? t('hold.unlockedOn', { date: status.unlockDateStr }) : t('hold.unlocksOn', { date: status.unlockDateStr }))}
           </span>
         </div>
         <div class="meter-track">
@@ -167,23 +170,23 @@ function renderWishCard({ item, status }) {
 
       <div class="ink-actions">
         <button type="button" class="btn btn-xs btn-secondary" data-action="extinguish" data-id="${escapeHtml(item.id)}">
-          成功滅火（放棄）
+          ${escapeHtml(t('hold.actionPass'))}
         </button>
         <span class="ink-actions-spacer"></span>
         ${
           status.isReady
             ? `
               <button type="button" class="btn btn-xs btn-ghost" data-action="extend" data-id="${escapeHtml(item.id)}">
-                再冷靜 30 天
+                ${escapeHtml(t('hold.actionExtend', { days: COOLDOWN_DAYS }))}
               </button>
               <button type="button" class="btn btn-xs btn-primary" data-action="promote" data-id="${escapeHtml(item.id)}">
-                確認購入並入庫
+                ${escapeHtml(t('hold.actionPromote'))}
               </button>
             `
             : `
-              <button type="button" class="btn btn-xs btn-secondary" disabled title="需等 30 天冷靜期滿才能轉入墨水庫">
+              <button type="button" class="btn btn-xs btn-secondary" disabled>
                 ${ICONS.lock}
-                <span>尚餘 ${status.remainingDays} 天解鎖</span>
+                <span>${escapeHtml(t('hold.actionLocked', { days: status.remainingDays }))}</span>
               </button>
             `
         }
@@ -203,13 +206,13 @@ function bindWishlistEvents(container) {
       const item = getState().wishlist.find((w) => w.id === btn.dataset.id);
       if (!item) return;
       openConfirmModal({
-        title: '確認成功滅火',
-        message: `決定不買「${item.brand} ${item.name}」了嗎？這筆記錄將移出清單並計入你的成功滅火次數。`,
-        confirmLabel: '確認放棄購買',
+        title: t('hold.confirmPassTitle'),
+        message: t('hold.confirmPassMsg', { brand: item.brand, name: item.name }),
+        confirmLabel: t('hold.confirmPassBtn'),
         danger: false,
         onConfirm: () => {
           extinguishWishlistItem(item.id);
-          showToast(`成功滅火「${item.name}」，省下一筆墨水預算`);
+          showToast(t('hold.toastPassed', { name: item.name }));
         }
       });
     });
@@ -218,7 +221,7 @@ function bindWishlistEvents(container) {
   container.querySelectorAll('[data-action="extend"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       extendWishlistCooldown(btn.dataset.id);
-      showToast('已重新開啟 30 天冷靜期');
+      showToast(t('hold.toastExtended', { days: COOLDOWN_DAYS }));
     });
   });
 

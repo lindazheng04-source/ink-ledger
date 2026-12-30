@@ -1,5 +1,5 @@
 // Pure Application State Store & Domain Logic (Separated from UI)
-import { COOLDOWN_DAYS, COOLDOWN_MS, createSampleData } from './constants.js';
+import { COOLDOWN_DAYS, COOLDOWN_MS, PAPER_LAYOUTS, PAPER_TYPES, createSampleData } from './constants.js';
 import {
   createEmptyState,
   generateId,
@@ -8,7 +8,8 @@ import {
   saveState,
   serializeBackup
 } from './storage.js';
-import { colorDistance, getSimilarityLabel, normalizeHex } from './colorExtractor.js';
+import { colorDistance, normalizeHex } from './colorExtractor.js';
+import { t } from './i18n.js';
 
 let state = loadState();
 const listeners = new Set();
@@ -64,8 +65,8 @@ export function addInk(input) {
 
   const entry = {
     id: generateId('ink'),
-    brand: String(input.brand || '').trim() || '未標註品牌',
-    name: String(input.name || '').trim() || '未命名墨水',
+    brand: String(input.brand || '').trim() || t('common.unlabeledBrand'),
+    name: String(input.name || '').trim() || t('common.unnamedInk'),
     family: input.family || 'black',
     hex: normalizeHex(input.hex) || '#2F3E4E',
     capacityMl,
@@ -108,8 +109,8 @@ export function updateInk(id, patch) {
 
     updated = {
       ...ink,
-      brand: patch.brand !== undefined ? (String(patch.brand).trim() || '未標註品牌') : ink.brand,
-      name: patch.name !== undefined ? (String(patch.name).trim() || '未命名墨水') : ink.name,
+      brand: patch.brand !== undefined ? (String(patch.brand).trim() || t('common.unlabeledBrand')) : ink.brand,
+      name: patch.name !== undefined ? (String(patch.name).trim() || t('common.unnamedInk')) : ink.name,
       family: patch.family !== undefined ? patch.family : ink.family,
       hex: patch.hex !== undefined ? (normalizeHex(patch.hex) || ink.hex) : ink.hex,
       capacityMl,
@@ -242,13 +243,6 @@ function syncInkInkedFlag(inks, pens, affectedInkId) {
   );
 }
 
-/**
- * Records an inking event:
- * - Uses an existing pen OR creates a new pen saved to the Pens page
- * - Assigns pen.currentInkId = inkId (cleaning up previous ink's isInked if no other pens hold it)
- * - Automatically deducts fillAmountMl from ink.remainingMl and updates remainingPct
- * - Appends an entry to inkingLogs
- */
 export function recordInking({
   inkId,
   penId = null,
@@ -257,7 +251,7 @@ export function recordInking({
   deductFromInk = true
 }) {
   const ink = state.inks.find((i) => i.id === inkId);
-  if (!ink) return { ok: false, error: '找不到指定的墨水。' };
+  if (!ink) return { ok: false, error: t('err.inkNotFound') };
 
   const now = Date.now();
   let nextPens = [...(state.pens || [])];
@@ -266,7 +260,7 @@ export function recordInking({
 
   if (penId) {
     targetPen = nextPens.find((p) => p.id === penId);
-    if (!targetPen) return { ok: false, error: '找不到指定的鋼筆。' };
+    if (!targetPen) return { ok: false, error: t('err.penNotFound') };
     previousInkId = targetPen.currentInkId;
   } else if (newPen && (String(newPen.name || '').trim() || String(newPen.brand || '').trim())) {
     const fillCap = Number(newPen.fillCapacityMl);
@@ -290,21 +284,19 @@ export function recordInking({
       nextPens = [targetPen, ...nextPens];
     }
   } else {
-    return { ok: false, error: '請選擇既有鋼筆，或填寫要上墨的鋼筆名稱。' };
+    return { ok: false, error: t('err.needPen') };
   }
 
   const requestedAmount = amountMl !== null && Number.isFinite(Number(amountMl)) && Number(amountMl) >= 0
     ? round2(Number(amountMl))
     : targetPen.fillCapacityMl;
 
-  // Update pen's currentInkId & lastInkedAt if it's in the pens list
   nextPens = nextPens.map((p) =>
     p.id === targetPen.id
       ? { ...p, currentInkId: ink.id, lastInkedAt: now, updatedAt: now }
       : p
   );
 
-  // Deduct volume from ink & mark as inked
   const actualDeducted = deductFromInk ? Math.min(ink.remainingMl, requestedAmount) : 0;
   const nextRemainingMl = deductFromInk
     ? Math.max(0, round2(ink.remainingMl - requestedAmount))
@@ -359,9 +351,6 @@ export function recordInking({
   };
 }
 
-/**
- * Uninks a specific pen (cleans pen) and updates its ink's isInked flag if no other pen uses it.
- */
 export function uninkPen(penId) {
   const pen = (state.pens || []).find((p) => p.id === penId);
   if (!pen || !pen.currentInkId) return false;
@@ -382,9 +371,6 @@ export function uninkPen(penId) {
   return true;
 }
 
-/**
- * Clears inked status from an ink and uninks any pens currently holding it.
- */
 export function uninkAllPensForInk(inkId) {
   const now = Date.now();
   const nextPens = (state.pens || []).map((p) =>
@@ -409,14 +395,96 @@ export function getPenStats() {
   return { totalPens, inkedPens, totalFills };
 }
 
-/* ---------- Cooldown Wishlist & Anti-Impulse Domain Logic ---------- */
+/* ---------- Papers CRUD (Minimalist Whole-Pad Tracker) ---------- */
+
+export function addPaper(input) {
+  const name = String(input.name || '').trim();
+  if (!name) return null;
+
+  const totalSheets = Math.max(1, Math.min(10000, Math.round(Number(input.totalSheets) || 50)));
+  const rawRem = input.remainingSheets !== undefined ? Math.round(Number(input.remainingSheets)) : totalSheets;
+  const remainingSheets = Number.isFinite(rawRem)
+    ? Math.max(0, Math.min(totalSheets, rawRem))
+    : totalSheets;
+  const now = Date.now();
+
+  const entry = {
+    id: generateId('paper'),
+    name: name.slice(0, 120),
+    layout: PAPER_LAYOUTS.includes(input.layout) ? input.layout : 'lined',
+    paperType: PAPER_TYPES.includes(input.paperType) ? input.paperType : 'daily',
+    totalSheets,
+    remainingSheets,
+    createdAt: now,
+    updatedAt: now
+  };
+
+  state = {
+    ...state,
+    papers: [entry, ...(state.papers || [])]
+  };
+  persistAndNotify();
+  return entry;
+}
+
+export function updatePaper(id, patch) {
+  const now = Date.now();
+  let updated = null;
+  const nextPapers = (state.papers || []).map((paper) => {
+    if (paper.id !== id) return paper;
+    const totalSheets = patch.totalSheets !== undefined
+      ? Math.max(1, Math.min(10000, Math.round(Number(patch.totalSheets) || paper.totalSheets)))
+      : paper.totalSheets;
+
+    const rawRem = patch.remainingSheets !== undefined
+      ? Math.round(Number(patch.remainingSheets))
+      : paper.remainingSheets;
+    const remainingSheets = Number.isFinite(rawRem)
+      ? Math.max(0, Math.min(totalSheets, rawRem))
+      : Math.min(totalSheets, paper.remainingSheets);
+
+    updated = {
+      ...paper,
+      name: patch.name !== undefined ? (String(patch.name).trim().slice(0, 120) || paper.name) : paper.name,
+      layout: patch.layout !== undefined && PAPER_LAYOUTS.includes(patch.layout) ? patch.layout : paper.layout,
+      paperType: patch.paperType !== undefined && PAPER_TYPES.includes(patch.paperType) ? patch.paperType : paper.paperType,
+      totalSheets,
+      remainingSheets,
+      updatedAt: now
+    };
+    return updated;
+  });
+
+  if (!updated) return null;
+  state = { ...state, papers: nextPapers };
+  persistAndNotify();
+  return updated;
+}
+
+export function adjustPaperSheets(id, delta) {
+  const paper = (state.papers || []).find((p) => p.id === id);
+  if (!paper) return null;
+  const nextRem = Math.max(0, Math.min(paper.totalSheets, paper.remainingSheets + delta));
+  if (nextRem === paper.remainingSheets) return paper;
+  return updatePaper(id, { remainingSheets: nextRem });
+}
+
+export function deletePaper(id) {
+  state = {
+    ...state,
+    papers: (state.papers || []).filter((p) => p.id !== id)
+  };
+  persistAndNotify();
+}
+
+/* ---------- Hold List (30-Day Wishlist) Domain Logic ---------- */
 
 export function addWishlistItem(input) {
   const now = Date.now();
   const entry = {
     id: generateId('wish'),
-    brand: String(input.brand || '').trim() || '未標註品牌',
-    name: String(input.name || '').trim() || '未命名墨水',
+    brand: String(input.brand || '').trim() || t('common.unlabeledBrand'),
+    name: String(input.name || '').trim() || t('common.unnamedInk'),
     family: input.family || 'black',
     hex: normalizeHex(input.hex) || '#2F3E4E',
     note: String(input.note || '').trim(),
@@ -457,18 +525,16 @@ export function getCooldownStatus(item, now = Date.now()) {
   };
 }
 
-/**
- * Returns owned inks in the same color family, sorted by closest color match to targetHex.
- */
 export function getSameFamilyOwnedInks(familyId, targetHex = null) {
   const matched = state.inks.filter((ink) => ink.family === familyId);
   const enriched = matched.map((ink) => {
     const distance = targetHex ? colorDistance(targetHex, ink.hex) : 999;
+    const similarityKey = distance < 65 ? 'hold.simVeryClose' : distance < 120 ? 'hold.simClose' : '';
     return {
       ...ink,
       remainingMl: round2(Number(ink.remainingMl) || 0),
       distance,
-      similarityLabel: targetHex ? getSimilarityLabel(distance) : ''
+      similarityKey
     };
   });
   enriched.sort((a, b) => a.distance - b.distance);
@@ -505,13 +571,13 @@ export function extendWishlistCooldown(id) {
 
 export function promoteWishlistToInventory(id, extra = {}) {
   const item = state.wishlist.find((w) => w.id === id);
-  if (!item) return { ok: false, error: '找不到該筆願望清單項目。' };
+  if (!item) return { ok: false, error: t('err.holdNotFound') };
 
   const status = getCooldownStatus(item);
   if (!status.isReady) {
     return {
       ok: false,
-      error: `尚在 30 天冷靜期內（剩餘 ${status.remainingDays} 天），無法轉入墨水庫。`
+      error: t('err.holdNotReady', { days: COOLDOWN_DAYS, rem: status.remainingDays })
     };
   }
 
@@ -554,6 +620,7 @@ export function importBackupData(incomingData, mode = 'replace') {
     state = {
       inks: incomingData.inks || [],
       pens: incomingData.pens || [],
+      papers: incomingData.papers || [],
       inkingLogs: incomingData.inkingLogs || [],
       wishlist: incomingData.wishlist || [],
       stats: {

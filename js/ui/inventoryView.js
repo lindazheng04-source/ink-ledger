@@ -1,5 +1,6 @@
 // Inventory View: Ink Stock, Quick Color-Family Filtering, Linked Pens, and Inking Actions
-import { COLOR_FAMILIES, FAMILY_MAP, ICONS } from '../constants.js';
+import { COLOR_FAMILIES, ICONS } from '../constants.js';
+import { getFamilyLabel, t } from '../i18n.js';
 import {
   deleteInk,
   formatMl,
@@ -22,13 +23,11 @@ export function renderInventoryView(container) {
   const { inks } = getState();
   const stats = getInventoryStats();
 
-  // Count per family for quick filter pills
   const familyCounts = {};
   for (const ink of inks) {
     familyCounts[ink.family] = (familyCounts[ink.family] || 0) + 1;
   }
 
-  // Apply filter + search
   const q = viewState.searchQuery.trim().toLowerCase();
   const filtered = inks.filter((ink) => {
     const pensUsing = getPensUsingInk(ink.id);
@@ -52,12 +51,12 @@ export function renderInventoryView(container) {
 
   const pillsHtml = [
     `<button type="button" class="pill ${viewState.familyFilter === 'all' ? 'is-active' : ''}" data-filter="all">
-      <span>全部</span>
+      <span>${escapeHtml(t('common.all'))}</span>
       <span class="pill-count">${inks.length}</span>
     </button>`,
     `<button type="button" class="pill ${viewState.familyFilter === 'inked' ? 'is-active' : ''}" data-filter="inked">
       <span style="display:inline-flex;width:12px;height:12px;">${ICONS.nib}</span>
-      <span>上墨中</span>
+      <span>${escapeHtml(t('inv.filterInked'))}</span>
       <span class="pill-count">${stats.inkedCount}</span>
     </button>`,
     ...COLOR_FAMILIES.map((f) => {
@@ -65,7 +64,7 @@ export function renderInventoryView(container) {
       const isActive = viewState.familyFilter === f.id;
       return `<button type="button" class="pill ${isActive ? 'is-active' : ''}" data-filter="${f.id}">
         <span class="pill-dot" style="background-color:${f.dot};"></span>
-        <span>${f.label}</span>
+        <span>${escapeHtml(getFamilyLabel(f.id))}</span>
         <span class="pill-count">${count}</span>
       </button>`;
     })
@@ -76,15 +75,15 @@ export function renderInventoryView(container) {
     listHtml = `
       <div class="empty-state">
         <span class="empty-icon">${ICONS.nib}</span>
-        <h2 class="empty-title">墨水庫目前是空的</h2>
-        <p class="empty-desc">上傳墨水色卡或寫字照片，自動吸取主色碼建立你的第一筆墨水檔案。</p>
+        <h2 class="empty-title">${escapeHtml(t('inv.emptyTitle'))}</h2>
+        <p class="empty-desc">${escapeHtml(t('inv.emptyDesc'))}</p>
         <div class="panel-actions" style="justify-content:center;">
           <button type="button" class="btn btn-primary" data-action="add-first-ink">
             ${ICONS.plus}
-            <span>記錄第一瓶墨水</span>
+            <span>${escapeHtml(t('inv.addFirst'))}</span>
           </button>
           <button type="button" class="btn btn-secondary" data-action="load-sample">
-            <span>載入範例資料試用</span>
+            <span>${escapeHtml(t('common.loadSample'))}</span>
           </button>
         </div>
       </div>
@@ -93,27 +92,30 @@ export function renderInventoryView(container) {
     listHtml = `
       <div class="empty-state">
         <span class="empty-icon">${ICONS.bottle}</span>
-        <h2 class="empty-title">找不到符合條件的墨水</h2>
-        <p class="empty-desc">可以清除搜尋字詞或切換回「全部」查看完整庫存。</p>
-        <button type="button" class="btn btn-secondary btn-sm" data-action="reset-filters">重置篩選條件</button>
+        <h2 class="empty-title">${escapeHtml(t('inv.noMatchTitle'))}</h2>
+        <p class="empty-desc">${escapeHtml(t('inv.noMatchDesc'))}</p>
+        <button type="button" class="btn btn-secondary btn-sm" data-action="reset-filters">${escapeHtml(t('inv.resetFilter'))}</button>
       </div>
     `;
   } else {
     listHtml = `<div class="card-list">${filtered.map(renderInkCard).join('')}</div>`;
   }
 
+  const unitBottle = t('inv.unitBottle');
+  const unitColor = t('inv.unitColor');
+
   container.innerHTML = `
-    <div class="summary-strip" aria-label="庫存統計">
+    <div class="summary-strip" aria-label="${escapeHtml(t('nav.inventory'))}">
       <div class="summary-cell">
-        <span class="summary-label">持有墨水</span>
-        <span class="summary-value">${stats.totalBottles}<small>瓶</small></span>
+        <span class="summary-label">${escapeHtml(t('inv.statBottles'))}</span>
+        <span class="summary-value">${stats.totalBottles}${unitBottle ? `<small>${escapeHtml(unitBottle)}</small>` : ''}</span>
       </div>
       <div class="summary-cell">
-        <span class="summary-label">上墨中</span>
-        <span class="summary-value">${stats.inkedCount}<small>色</small></span>
+        <span class="summary-label">${escapeHtml(t('inv.statInked'))}</span>
+        <span class="summary-value">${stats.inkedCount}${unitColor ? `<small>${escapeHtml(unitColor)}</small>` : ''}</span>
       </div>
       <div class="summary-cell">
-        <span class="summary-label">總剩餘量</span>
+        <span class="summary-label">${escapeHtml(t('inv.statRemaining'))}</span>
         <span class="summary-value">${formatMl(stats.totalRemainingMl)}<small>ml</small></span>
       </div>
     </div>
@@ -124,12 +126,12 @@ export function renderInventoryView(container) {
           type="search"
           class="input-field"
           id="inventory-search"
-          placeholder="搜尋品牌、墨水名稱、鋼筆或備註…"
+          placeholder="${escapeHtml(t('inv.searchPlaceholder'))}"
           value="${escapeHtml(viewState.searchQuery)}"
-          aria-label="搜尋墨水"
+          aria-label="${escapeHtml(t('inv.searchPlaceholder'))}"
         >
       </div>
-      <div class="filter-pills" role="group" aria-label="依色系快速篩選">
+      <div class="filter-pills" role="group">
         ${pillsHtml}
       </div>
     </div>
@@ -141,7 +143,7 @@ export function renderInventoryView(container) {
 }
 
 function renderInkCard(ink) {
-  const familyLabel = FAMILY_MAP[ink.family]?.label || '未分類';
+  const familyLabel = getFamilyLabel(ink.family);
   const pensUsing = getPensUsingInk(ink.id);
   const isCurrentlyInked = ink.isInked || pensUsing.length > 0;
   const remainingMl = Number.isFinite(Number(ink.remainingMl))
@@ -150,11 +152,11 @@ function renderInkCard(ink) {
 
   const linkedPensHtml = pensUsing.length
     ? `
-      <div class="inked-pens-row" aria-label="目前上墨鋼筆">
+      <div class="inked-pens-row">
         ${pensUsing
           .map(
             (pen) => `
-          <span class="pen-chip" title="單次上墨容量 ${formatMl(pen.fillCapacityMl)} ml">
+          <span class="pen-chip" title="${escapeHtml(t('pens.capTag', { ml: formatMl(pen.fillCapacityMl) }))}">
             ${ICONS.nib}
             <span>${escapeHtml(formatPenDisplayName(pen))}</span>
           </span>
@@ -182,7 +184,7 @@ function renderInkCard(ink) {
             <span class="tag">${escapeHtml(familyLabel)}</span>
             ${
               isCurrentlyInked
-                ? `<span class="tag tag-inked">${ICONS.nib}<span>上墨中</span></span>`
+                ? `<span class="tag tag-inked">${ICONS.nib}<span>${escapeHtml(t('inv.badgeInked'))}</span></span>`
                 : ''
             }
           </div>
@@ -192,10 +194,10 @@ function renderInkCard(ink) {
 
         <div class="meter-row">
           <div class="meter-meta">
-            <span>容量 ${formatMl(ink.capacityMl)} ml · 剩餘 ${formatMl(remainingMl)} ml</span>
+            <span>${escapeHtml(t('inv.volumeMeta', { cap: formatMl(ink.capacityMl), rem: formatMl(remainingMl) }))}</span>
             <span>${ink.remainingPct}%</span>
           </div>
-          <div class="meter-track" aria-label="剩餘百分比 ${ink.remainingPct}%">
+          <div class="meter-track" aria-label="${ink.remainingPct}%">
             <div class="meter-fill" style="width:${ink.remainingPct}%;background-color:${escapeHtml(ink.hex)};"></div>
           </div>
         </div>
@@ -205,16 +207,16 @@ function renderInkCard(ink) {
         <div class="ink-actions">
           <button type="button" class="btn btn-xs btn-secondary" data-action="record-inking" data-id="${escapeHtml(ink.id)}">
             ${ICONS.drop}
-            <span>記錄上墨</span>
+            <span>${escapeHtml(t('inv.actionInking'))}</span>
           </button>
           ${
             isCurrentlyInked
-              ? `<button type="button" class="btn btn-xs btn-ghost" data-action="clear-inked" data-id="${escapeHtml(ink.id)}">結束上墨</button>`
+              ? `<button type="button" class="btn btn-xs btn-ghost" data-action="clear-inked" data-id="${escapeHtml(ink.id)}">${escapeHtml(t('inv.actionClearInked'))}</button>`
               : ''
           }
           <span class="ink-actions-spacer"></span>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="edit-ink" data-id="${escapeHtml(ink.id)}">編輯</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="delete-ink" data-id="${escapeHtml(ink.id)}" style="color:var(--accent-danger);">刪除</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="edit-ink" data-id="${escapeHtml(ink.id)}">${escapeHtml(t('common.edit'))}</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="delete-ink" data-id="${escapeHtml(ink.id)}" style="color:var(--accent-danger);">${escapeHtml(t('common.delete'))}</button>
         </div>
       </div>
     </article>
@@ -252,7 +254,7 @@ function bindInventoryEvents(container) {
   if (loadSample) {
     loadSample.addEventListener('click', () => {
       loadSampleDataset();
-      showToast('已載入範例墨水、鋼筆與冷靜清單');
+      showToast(t('data.toastSampleLoaded'));
     });
   }
 
@@ -276,7 +278,7 @@ function bindInventoryEvents(container) {
       const ink = getState().inks.find((i) => i.id === btn.dataset.id);
       if (!ink) return;
       uninkAllPensForInk(ink.id);
-      showToast(`已結束「${ink.name}」的上墨狀態`);
+      showToast(t('inv.toastClearedInked', { name: ink.name }));
     });
   });
 
@@ -292,13 +294,13 @@ function bindInventoryEvents(container) {
       const ink = getState().inks.find((i) => i.id === btn.dataset.id);
       if (!ink) return;
       openConfirmModal({
-        title: '刪除墨水記錄',
-        message: `確定要從墨水庫中刪除「${ink.brand} ${ink.name}」嗎？此操作無法復原。`,
-        confirmLabel: '確認刪除',
+        title: t('inv.confirmDeleteTitle'),
+        message: t('inv.confirmDeleteMsg', { brand: ink.brand, name: ink.name }),
+        confirmLabel: t('inv.confirmDeleteBtn'),
         danger: true,
         onConfirm: () => {
           deleteInk(ink.id);
-          showToast(`已刪除「${ink.name}」`);
+          showToast(t('inv.toastDeleted', { name: ink.name }));
         }
       });
     });

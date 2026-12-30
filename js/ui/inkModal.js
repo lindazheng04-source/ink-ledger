@@ -1,12 +1,14 @@
-// Modals: Add/Edit Ink, Record Inking (Auto-Deduct), Add/Edit Pen, Add Wishlist, Promote, Confirm
-import { COLOR_FAMILIES, COOLDOWN_DAYS, ICONS } from '../constants.js';
+// Modals: Inking (Auto-Deduct), Pen, Paper, Ink, Hold List, Promote, Confirm
+import { COLOR_FAMILIES, COOLDOWN_DAYS, ICONS, PAPER_LAYOUTS, PAPER_TYPES } from '../constants.js';
 import {
   extractColorsFromFile,
   normalizeHex,
   sampleHexFromCanvas
 } from '../colorExtractor.js';
+import { getFamilyLabel, getPaperLayoutLabel, getPaperTypeLabel, t } from '../i18n.js';
 import {
   addInk,
+  addPaper,
   addPen,
   addWishlistItem,
   formatMl,
@@ -15,6 +17,7 @@ import {
   promoteWishlistToInventory,
   recordInking,
   updateInk,
+  updatePaper,
   updatePen
 } from '../store.js';
 import { renderSameFamilyCompareHtml } from './wishlistView.js';
@@ -64,12 +67,12 @@ function openModalShell(html) {
   });
 }
 
-function renderColorExtractorSection(initialHex, noteText = '上傳色卡或書寫照片，自動吸取占比最高的墨水主色碼（自動略過白紙底色）。') {
+function renderColorExtractorSection(initialHex, noteText = t('extractor.defaultNote')) {
   return `
     <div class="form-field">
       <div class="form-label">
-        <span>墨水色碼（上傳圖片自動吸色）</span>
-        <span class="form-hint">支援點圖微調</span>
+        <span>${escapeHtml(t('extractor.label'))}</span>
+        <span class="form-hint">${escapeHtml(t('extractor.hintTap'))}</span>
       </div>
       <div class="extractor-box">
         <div class="extractor-top">
@@ -77,7 +80,7 @@ function renderColorExtractorSection(initialHex, noteText = '上傳色卡或書�
           <div class="extractor-controls">
             <label class="upload-label" for="ink-image-input">
               ${ICONS.image}
-              <span>上傳色卡 / 試色圖吸取主色</span>
+              <span>${escapeHtml(t('extractor.uploadBtn'))}</span>
             </label>
             <input type="file" id="ink-image-input" class="upload-input-hidden" accept="image/*">
             <div class="hex-input-group">
@@ -89,7 +92,7 @@ function renderColorExtractorSection(initialHex, noteText = '上傳色卡或書�
                 value="${escapeHtml(initialHex)}"
                 maxlength="7"
                 placeholder="#22495A"
-                aria-label="Hex 色碼"
+                aria-label="Hex"
               >
               <span class="form-hint" id="extractor-status">${escapeHtml(noteText)}</span>
             </div>
@@ -97,7 +100,7 @@ function renderColorExtractorSection(initialHex, noteText = '上傳色卡或書�
         </div>
 
         <div class="canvas-preview-wrap" id="canvas-preview-wrap" hidden>
-          <span class="form-hint">主色已自動吸取；點擊下方候選色塊或直接點選圖片任意位置可微調色碼：</span>
+          <span class="form-hint">${escapeHtml(t('extractor.canvasHint'))}</span>
           <canvas id="extractor-canvas" class="extractor-canvas"></canvas>
           <div class="palette-chips" id="palette-chips"></div>
         </div>
@@ -148,13 +151,13 @@ function bindColorExtractorHandlers(sheet, onColorChanged) {
   fileInput.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    statusEl.textContent = '正在分析圖片主色…';
+    statusEl.textContent = t('extractor.analyzing');
     try {
       const result = await extractColorsFromFile(file, canvas);
       previewWrap.hidden = false;
       statusEl.textContent = result.ignoredPaper
-        ? `已自動略過紙張底色，吸取主色 ${result.dominantHex}（占比 ${result.palette[0].share}%）`
-        : `已吸取占比最高色碼 ${result.dominantHex}（占比 ${result.palette[0].share}%）`;
+        ? t('extractor.ignoredPaper', { hex: result.dominantHex, share: result.palette[0].share })
+        : t('extractor.pickedTop', { hex: result.dominantHex, share: result.palette[0].share });
 
       chipsContainer.innerHTML = result.palette
         .map(
@@ -170,14 +173,14 @@ function bindColorExtractorHandlers(sheet, onColorChanged) {
       chipsContainer.querySelectorAll('.palette-chip').forEach((chip) => {
         chip.addEventListener('click', () => {
           applyColor(chip.dataset.hex);
-          statusEl.textContent = `已切換為候選色碼 ${chip.dataset.hex}`;
+          statusEl.textContent = t('extractor.switchedChip', { hex: chip.dataset.hex });
         });
       });
 
       applyColor(result.dominantHex, result.suggestedFamily);
     } catch (err) {
-      statusEl.textContent = err.message || '圖片吸色失敗，請更換圖片。';
-      showToast(err.message || '圖片吸色失敗');
+      statusEl.textContent = err.message || t('extractor.failed');
+      showToast(err.message || t('extractor.failed'));
     }
     fileInput.value = '';
   });
@@ -186,23 +189,23 @@ function bindColorExtractorHandlers(sheet, onColorChanged) {
     const sampled = sampleHexFromCanvas(canvas, e.clientX, e.clientY);
     if (sampled) {
       applyColor(sampled.hex, sampled.suggestedFamily);
-      statusEl.textContent = `已手動吸取點選位置色碼 ${sampled.hex}`;
+      statusEl.textContent = t('extractor.sampledSpot', { hex: sampled.hex });
     }
   });
 }
 
 function renderFamilyOptions(selectedId) {
   return COLOR_FAMILIES.map(
-    (f) => `<option value="${f.id}" ${f.id === selectedId ? 'selected' : ''}>${escapeHtml(f.label)}</option>`
+    (f) => `<option value="${f.id}" ${f.id === selectedId ? 'selected' : ''}>${escapeHtml(getFamilyLabel(f.id))}</option>`
   ).join('');
 }
 
-/* ---------- 1. Record Inking Modal (Choose Saved Pen or Enter New Pen + Auto-Deduct Ink ml) ---------- */
+/* ---------- 1. Record Inking Modal ---------- */
 
 export function openInkingModal({ inkId = null, penId = null } = {}) {
   const { inks = [], pens = [] } = getState();
   if (inks.length === 0) {
-    showToast('請先在墨水庫新增墨水');
+    showToast(t('pens.toastNoInks'));
     return;
   }
 
@@ -210,7 +213,6 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
   const fixedPen = penId ? pens.find((p) => p.id === penId) : null;
   let selectedInkId = fixedInk ? fixedInk.id : (fixedPen?.currentInkId || inks[0].id);
 
-  // If penId is provided, lock to existing pen; otherwise default to existing if pens exist
   let penMode = fixedPen || pens.length > 0 ? 'existing' : 'new';
   let selectedPenId = fixedPen ? fixedPen.id : (pens[0]?.id || '');
 
@@ -225,14 +227,14 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
         <div class="compare-info">
           <div class="compare-ink-name">${escapeHtml(fixedInk.brand)} · ${escapeHtml(fixedInk.name)}</div>
           <div class="compare-ink-meta">
-            ${escapeHtml(fixedInk.hex)} · 目前剩餘 ${formatMl(fixedInk.remainingMl)} / ${formatMl(fixedInk.capacityMl)} ml (${fixedInk.remainingPct}%)
+            ${escapeHtml(t('modal.inkingInkMeta', { hex: fixedInk.hex, rem: formatMl(fixedInk.remainingMl), cap: formatMl(fixedInk.capacityMl), pct: fixedInk.remainingPct }))}
           </div>
         </div>
       </div>
     `
     : `
       <div class="form-field">
-        <label class="form-label" for="inking-ink-select">選擇要裝填的墨水</label>
+        <label class="form-label" for="inking-ink-select">${escapeHtml(t('modal.inkingSelectInk'))}</label>
         <div class="compare-pair" style="padding:8px 10px;">
           <div class="swatch-chip" id="inking-ink-swatch" style="width:36px;height:36px;background-color:${escapeHtml(getActiveInk().hex)};"></div>
           <select id="inking-ink-select" class="input-field" style="flex:1;">
@@ -240,7 +242,7 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
               .map(
                 (i) => `
               <option value="${escapeHtml(i.id)}" ${i.id === selectedInkId ? 'selected' : ''}>
-                ${escapeHtml(i.brand)} · ${escapeHtml(i.name)}（剩 ${formatMl(i.remainingMl)} ml）
+                ${escapeHtml(t('modal.inkingInkOption', { brand: i.brand, name: i.name, rem: formatMl(i.remainingMl) }))}
               </option>
             `
               )
@@ -253,29 +255,29 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
   const penSelectorSectionHtml = fixedPen
     ? `
       <div class="form-field">
-        <span class="form-label">上墨鋼筆</span>
+        <span class="form-label">${escapeHtml(t('modal.inkingPenLabel'))}</span>
         <div class="pen-loaded-box">
           <span class="pen-loaded-name">${escapeHtml(formatPenDisplayName(fixedPen))}</span>
-          <span class="pen-loaded-meta">預設容量 ${formatMl(fixedPen.fillCapacityMl)} ml</span>
+          <span class="pen-loaded-meta">${escapeHtml(t('modal.inkingDefaultCap', { ml: formatMl(fixedPen.fillCapacityMl) }))}</span>
         </div>
       </div>
     `
     : `
       <div class="form-field">
-        <span class="form-label">選擇或填寫上墨鋼筆</span>
+        <span class="form-label">${escapeHtml(t('modal.inkingChooseOrEnter'))}</span>
         <div class="mode-switch" role="tablist">
           <button type="button" class="mode-btn ${penMode === 'existing' ? 'is-active' : ''}" data-pen-mode="existing" ${pens.length === 0 ? 'disabled' : ''}>
-            選擇已存鋼筆（${pens.length}）
+            ${escapeHtml(t('modal.inkingModeSaved', { n: pens.length }))}
           </button>
           <button type="button" class="mode-btn ${penMode === 'new' ? 'is-active' : ''}" data-pen-mode="new">
-            自行填寫新鋼筆
+            ${escapeHtml(t('modal.inkingModeNew'))}
           </button>
         </div>
       </div>
 
       <div id="panel-existing-pen" ${penMode === 'existing' ? '' : 'hidden'}>
         <div class="form-field">
-          <label class="form-label" for="inking-pen-select">已儲存的鋼筆</label>
+          <label class="form-label" for="inking-pen-select">${escapeHtml(t('modal.inkingSavedPens'))}</label>
           <select id="inking-pen-select" class="input-field">
             ${pens
               .map(
@@ -293,35 +295,35 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
       <div id="panel-new-pen" class="sub-panel" ${penMode === 'new' ? '' : 'hidden'}>
         <div class="form-row-2">
           <div class="form-field">
-            <label class="form-label" for="new-pen-brand">鋼筆品牌（選填）</label>
-            <input type="text" id="new-pen-brand" class="input-field" placeholder="例如：Pilot / Lamy">
+            <label class="form-label" for="new-pen-brand">${escapeHtml(t('modal.penBrandOpt'))}</label>
+            <input type="text" id="new-pen-brand" class="input-field" placeholder="${escapeHtml(t('modal.penBrandPh'))}">
           </div>
           <div class="form-field">
-            <label class="form-label" for="new-pen-name">鋼筆名稱 / 型號</label>
-            <input type="text" id="new-pen-name" class="input-field" placeholder="例如：Custom 823">
+            <label class="form-label" for="new-pen-name">${escapeHtml(t('modal.penName'))}</label>
+            <input type="text" id="new-pen-name" class="input-field" placeholder="${escapeHtml(t('modal.penNamePh'))}">
           </div>
         </div>
         <div class="form-row-2">
           <div class="form-field">
-            <label class="form-label" for="new-pen-nib">筆尖（選填）</label>
-            <input type="text" id="new-pen-nib" class="input-field" placeholder="EF / F / MF / M / B">
+            <label class="form-label" for="new-pen-nib">${escapeHtml(t('modal.penNibOpt'))}</label>
+            <input type="text" id="new-pen-nib" class="input-field" placeholder="${escapeHtml(t('modal.penNibPh'))}">
           </div>
           <div class="form-field">
-            <label class="form-label" for="new-pen-cap">預設上墨容量（ml）</label>
+            <label class="form-label" for="new-pen-cap">${escapeHtml(t('modal.penDefaultCap'))}</label>
             <input type="number" id="new-pen-cap" class="input-field" min="0.05" max="20" step="0.05" value="0.8">
           </div>
         </div>
         <label class="checkbox-row" style="padding:8px 10px;">
           <input type="checkbox" id="new-pen-save" checked>
-          <span>儲存至「鋼筆」頁面，之後上墨可直接選擇</span>
+          <span>${escapeHtml(t('modal.saveNewPen'))}</span>
         </label>
       </div>
     `;
 
   openModalShell(`
     <div class="modal-header">
-      <h2 class="modal-title" id="modal-title">記錄上墨與扣墨</h2>
-      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="關閉">${ICONS.close}</button>
+      <h2 class="modal-title" id="modal-title">${escapeHtml(t('modal.inkingTitle'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
     </div>
 
     <form id="inking-form" class="modal-body">
@@ -330,31 +332,31 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
 
       <div class="form-field">
         <div class="form-label">
-          <label for="inking-amount">本次上墨容量（ml）</label>
-          <span class="form-hint">可依實際吸墨量微調</span>
+          <label for="inking-amount">${escapeHtml(t('modal.fillAmountLabel'))}</label>
+          <span class="form-hint">${escapeHtml(t('modal.fillAmountHint'))}</span>
         </div>
         <input type="number" id="inking-amount" class="input-field" min="0" max="20" step="0.05" required value="${formatMl(initialFillMl)}">
         <div class="preset-chips">
-          <button type="button" class="preset-chip" data-preset-ml="0.5">0.5 ml 吸墨器</button>
-          <button type="button" class="preset-chip" data-preset-ml="0.8">0.8 ml 標準</button>
-          <button type="button" class="preset-chip" data-preset-ml="1.2">1.2 ml 大吸墨器</button>
-          <button type="button" class="preset-chip" data-preset-ml="1.5">1.5 ml 活塞</button>
+          <button type="button" class="preset-chip" data-preset-ml="0.5">${escapeHtml(t('modal.presetConverter'))}</button>
+          <button type="button" class="preset-chip" data-preset-ml="0.8">${escapeHtml(t('modal.presetStd'))}</button>
+          <button type="button" class="preset-chip" data-preset-ml="1.2">${escapeHtml(t('modal.presetLarge'))}</button>
+          <button type="button" class="preset-chip" data-preset-ml="1.5">${escapeHtml(t('modal.presetPiston'))}</button>
         </div>
       </div>
 
       <label class="checkbox-row">
         <input type="checkbox" id="inking-deduct" checked>
-        <span>自動從墨水剩餘容量扣除本次上墨量</span>
+        <span>${escapeHtml(t('modal.deductCheck'))}</span>
       </label>
 
       <div class="deduct-preview" id="deduct-preview"></div>
     </form>
 
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('common.cancel'))}</button>
       <button type="submit" form="inking-form" class="btn btn-primary">
         ${ICONS.drop}
-        <span>確認上墨</span>
+        <span>${escapeHtml(t('modal.btnConfirmInking'))}</span>
       </button>
     </div>
   `);
@@ -378,8 +380,8 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
     if (!willDeduct) {
       previewBox.classList.remove('is-warning');
       previewBox.innerHTML = `
-        <div class="deduct-formula">不扣除容量 · 維持剩餘 ${formatMl(ink.remainingMl)} ml（${ink.remainingPct}%）</div>
-        <div class="deduct-sub">僅記錄鋼筆目前上墨狀態與上墨紀錄。</div>
+        <div class="deduct-formula">${escapeHtml(t('modal.deductNoFormula', { rem: formatMl(ink.remainingMl), pct: ink.remainingPct }))}</div>
+        <div class="deduct-sub">${escapeHtml(t('modal.deductNoSub'))}</div>
       `;
       return;
     }
@@ -391,10 +393,10 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
     previewBox.classList.toggle('is-warning', isShort);
     previewBox.innerHTML = `
       <div class="deduct-formula">
-        扣墨試算：${formatMl(ink.remainingMl)} ml − ${formatMl(amount)} ml ＝ ${formatMl(nextMl)} ml（${nextPct}%）
+        ${escapeHtml(t('modal.deductFormula', { rem: formatMl(ink.remainingMl), amt: formatMl(amount), next: formatMl(nextMl), pct: nextPct }))}
       </div>
       <div class="deduct-sub">
-        ${isShort ? '提醒：墨水剩餘量少於本次上墨容量，確認後剩餘量將歸零。' : `原瓶容量 ${formatMl(ink.capacityMl)} ml，確認後將自動更新墨水庫剩餘量。`}
+        ${escapeHtml(isShort ? t('modal.deductShortSub') : t('modal.deductNormalSub', { cap: formatMl(ink.capacityMl) }))}
       </div>
     `;
   }
@@ -478,7 +480,7 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
       const brand = sheet.querySelector('#new-pen-brand')?.value || '';
       const name = sheet.querySelector('#new-pen-name')?.value || '';
       if (!brand.trim() && !name.trim()) {
-        showToast('請填寫鋼筆名稱或品牌');
+        showToast(t('modal.toastNeedPenName'));
         sheet.querySelector('#new-pen-name')?.focus();
         return;
       }
@@ -503,15 +505,15 @@ export function openInkingModal({ inkId = null, penId = null } = {}) {
 
     const penText = formatPenDisplayName(res.pen);
     if (deductFromInk) {
-      showToast(`已上墨至「${penText}」，自動扣除 ${formatMl(res.deductedMl)} ml（剩餘 ${formatMl(res.remainingMl)} ml）`);
+      showToast(t('modal.toastInkedDeducted', { pen: penText, deduct: formatMl(res.deductedMl), rem: formatMl(res.remainingMl) }));
     } else {
-      showToast(`已記錄「${penText}」上墨`);
+      showToast(t('modal.toastInkedOnly', { pen: penText }));
     }
     closeModal();
   });
 }
 
-/* ---------- 2. Add / Edit Pen Modal (Pens Page) ---------- */
+/* ---------- 2. Add / Edit Pen Modal ---------- */
 
 export function openPenModal(existingPen = null) {
   const isEdit = Boolean(existingPen);
@@ -525,50 +527,50 @@ export function openPenModal(existingPen = null) {
 
   openModalShell(`
     <div class="modal-header">
-      <h2 class="modal-title" id="modal-title">${isEdit ? '編輯鋼筆資料' : '新增鋼筆'}</h2>
-      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="關閉">${ICONS.close}</button>
+      <h2 class="modal-title" id="modal-title">${escapeHtml(isEdit ? t('modal.penEditTitle') : t('modal.penAddTitle'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
     </div>
 
     <form id="pen-form" class="modal-body">
       <div class="form-row-2">
         <div class="form-field">
-          <label class="form-label" for="pen-brand">品牌（選填）</label>
-          <input type="text" id="pen-brand" class="input-field" placeholder="例如：Pilot / Sailor / Lamy" value="${escapeHtml(initial.brand)}">
+          <label class="form-label" for="pen-brand">${escapeHtml(t('modal.penBrandOpt'))}</label>
+          <input type="text" id="pen-brand" class="input-field" placeholder="${escapeHtml(t('modal.penBrandPh'))}" value="${escapeHtml(initial.brand)}">
         </div>
         <div class="form-field">
-          <label class="form-label" for="pen-name">型號 / 名稱</label>
-          <input type="text" id="pen-name" class="input-field" required placeholder="例如：Custom 823 琥珀" value="${escapeHtml(initial.name)}">
+          <label class="form-label" for="pen-name">${escapeHtml(t('modal.penName'))}</label>
+          <input type="text" id="pen-name" class="input-field" required placeholder="${escapeHtml(t('modal.penNamePh'))}" value="${escapeHtml(initial.name)}">
         </div>
       </div>
 
       <div class="form-row-2">
         <div class="form-field">
-          <label class="form-label" for="pen-nib">筆尖粗細（選填）</label>
-          <input type="text" id="pen-nib" class="input-field" placeholder="EF / F / MF / M / B" value="${escapeHtml(initial.nib)}">
+          <label class="form-label" for="pen-nib">${escapeHtml(t('modal.penNibOpt'))}</label>
+          <input type="text" id="pen-nib" class="input-field" placeholder="${escapeHtml(t('modal.penNibPh'))}" value="${escapeHtml(initial.nib)}">
         </div>
         <div class="form-field">
-          <label class="form-label" for="pen-cap">預設單次上墨容量（ml）</label>
+          <label class="form-label" for="pen-cap">${escapeHtml(t('modal.penDefaultCap'))}</label>
           <input type="number" id="pen-cap" class="input-field" min="0.05" max="20" step="0.05" required value="${formatMl(initial.fillCapacityMl)}">
         </div>
       </div>
 
       <div class="preset-chips">
-        <button type="button" class="preset-chip" data-pen-preset="0.5">0.5 ml 細吸墨器</button>
-        <button type="button" class="preset-chip" data-pen-preset="0.8">0.8 ml 標準吸墨器</button>
-        <button type="button" class="preset-chip" data-pen-preset="1.2">1.2 ml 大吸墨器</button>
-        <button type="button" class="preset-chip" data-pen-preset="1.5">1.5 ml 活塞</button>
-        <button type="button" class="preset-chip" data-pen-preset="2.0">2.0 ml 負壓</button>
+        <button type="button" class="preset-chip" data-pen-preset="0.5">${escapeHtml(t('modal.presetConverter'))}</button>
+        <button type="button" class="preset-chip" data-pen-preset="0.8">${escapeHtml(t('modal.presetStd'))}</button>
+        <button type="button" class="preset-chip" data-pen-preset="1.2">${escapeHtml(t('modal.presetLarge'))}</button>
+        <button type="button" class="preset-chip" data-pen-preset="1.5">${escapeHtml(t('modal.presetPiston'))}</button>
+        <button type="button" class="preset-chip" data-pen-preset="2.0">${escapeHtml(t('modal.presetVac'))}</button>
       </div>
 
       <div class="form-field">
-        <label class="form-label" for="pen-note">備註（選填）</label>
-        <textarea id="pen-note" class="input-field" rows="2" placeholder="上墨方式、出墨量特性、慣用吸墨器型號…">${escapeHtml(initial.note)}</textarea>
+        <label class="form-label" for="pen-note">${escapeHtml(t('modal.noteOptional'))}</label>
+        <textarea id="pen-note" class="input-field" rows="2" placeholder="${escapeHtml(t('modal.penNotePh'))}">${escapeHtml(initial.note)}</textarea>
       </div>
     </form>
 
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
-      <button type="submit" form="pen-form" class="btn btn-primary">${isEdit ? '儲存變更' : '加入鋼筆清單'}</button>
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('common.cancel'))}</button>
+      <button type="submit" form="pen-form" class="btn btn-primary">${escapeHtml(isEdit ? t('common.save') : t('modal.btnAddPen'))}</button>
     </div>
   `);
 
@@ -591,22 +593,145 @@ export function openPenModal(existingPen = null) {
       note: sheet.querySelector('#pen-note').value
     };
     if (!payload.name.trim() && !payload.brand.trim()) {
-      showToast('請輸入鋼筆名稱');
+      showToast(t('modal.toastNeedPenName'));
       return;
     }
 
     if (isEdit) {
       updatePen(existingPen.id, payload);
-      showToast(`已更新鋼筆「${payload.name}」`);
+      showToast(t('modal.toastPenUpdated', { name: payload.name }));
     } else {
       addPen(payload);
-      showToast(`已新增鋼筆「${payload.name}」`);
+      showToast(t('modal.toastPenAdded', { name: payload.name }));
     }
     closeModal();
   });
 }
 
-/* ---------- 3. Add / Edit Inventory Ink Modal ---------- */
+/* ---------- 3. Add / Edit Paper Pad Modal (Minimalist: Name, Layout, PaperType, Total, Remaining) ---------- */
+
+export function openPaperModal(existingPaper = null) {
+  const isEdit = Boolean(existingPaper);
+  const initial = existingPaper || {
+    name: '',
+    layout: 'lined',
+    paperType: 'daily',
+    totalSheets: 50,
+    remainingSheets: 50
+  };
+
+  openModalShell(`
+    <div class="modal-header">
+      <h2 class="modal-title" id="modal-title">${escapeHtml(isEdit ? t('modal.paperEditTitle') : t('modal.paperAddTitle'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
+    </div>
+
+    <form id="paper-form" class="modal-body">
+      <div class="form-field">
+        <label class="form-label" for="paper-name">${escapeHtml(t('modal.paperName'))}</label>
+        <input type="text" id="paper-name" class="input-field" required placeholder="${escapeHtml(t('modal.paperNamePh'))}" value="${escapeHtml(initial.name)}">
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-field">
+          <label class="form-label" for="paper-layout">${escapeHtml(t('modal.paperLayout'))}</label>
+          <select id="paper-layout" class="input-field">
+            ${PAPER_LAYOUTS.map(
+              (l) => `<option value="${l}" ${l === initial.layout ? 'selected' : ''}>${escapeHtml(getPaperLayoutLabel(l))}</option>`
+            ).join('')}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="paper-type">${escapeHtml(t('modal.paperType'))}</label>
+          <select id="paper-type" class="input-field">
+            ${PAPER_TYPES.map(
+              (pt) => `<option value="${pt}" ${pt === initial.paperType ? 'selected' : ''}>${escapeHtml(getPaperTypeLabel(pt))}</option>`
+            ).join('')}
+          </select>
+        </div>
+      </div>
+      <span class="form-hint" style="margin-top:-10px;">${escapeHtml(t('modal.paperTypeHint'))}</span>
+
+      <div class="form-row-2">
+        <div class="form-field">
+          <label class="form-label" for="paper-total">${escapeHtml(t('modal.paperTotal'))}</label>
+          <input type="number" id="paper-total" class="input-field" min="1" max="10000" step="1" required value="${initial.totalSheets}">
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="paper-remaining">${escapeHtml(t('modal.paperRemaining'))}</label>
+          <input type="number" id="paper-remaining" class="input-field" min="0" max="10000" step="1" required value="${initial.remainingSheets}">
+        </div>
+      </div>
+
+      <div class="preset-chips">
+        <button type="button" class="preset-chip" data-paper-preset="30">30</button>
+        <button type="button" class="preset-chip" data-paper-preset="50">50</button>
+        <button type="button" class="preset-chip" data-paper-preset="80">80</button>
+        <button type="button" class="preset-chip" data-paper-preset="100">100</button>
+      </div>
+    </form>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('common.cancel'))}</button>
+      <button type="submit" form="paper-form" class="btn btn-primary">${escapeHtml(isEdit ? t('common.save') : t('modal.btnAddPaper'))}</button>
+    </div>
+  `);
+
+  const { sheet } = getModalElements();
+  const totalInput = sheet.querySelector('#paper-total');
+  const remInput = sheet.querySelector('#paper-remaining');
+  let remManuallyEdited = isEdit;
+
+  totalInput.addEventListener('input', () => {
+    if (!remManuallyEdited) {
+      remInput.value = totalInput.value;
+    }
+  });
+
+  remInput.addEventListener('input', () => {
+    remManuallyEdited = true;
+  });
+
+  sheet.querySelectorAll('[data-paper-preset]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      totalInput.value = chip.dataset.paperPreset;
+      if (!remManuallyEdited) {
+        remInput.value = chip.dataset.paperPreset;
+      }
+    });
+  });
+
+  sheet.querySelector('#paper-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = sheet.querySelector('#paper-name').value.trim();
+    if (!name) {
+      showToast(t('modal.toastNeedPaperName'));
+      return;
+    }
+    const totalSheets = Math.max(1, Math.round(Number(totalInput.value) || 50));
+    const remainingSheets = Math.max(0, Math.min(totalSheets, Math.round(Number(remInput.value) || 0)));
+
+    const payload = {
+      name,
+      layout: sheet.querySelector('#paper-layout').value,
+      paperType: sheet.querySelector('#paper-type').value,
+      totalSheets,
+      remainingSheets
+    };
+
+    if (isEdit) {
+      updatePaper(existingPaper.id, payload);
+      showToast(t('papers.toastUpdated', { name }));
+    } else {
+      addPaper(payload);
+      showToast(t('papers.toastAdded', { name }));
+    }
+    closeModal();
+  });
+}
+
+/* ---------- 4. Add / Edit Inventory Ink Modal ---------- */
 
 export function openInkModal(existingInk = null) {
   const isEdit = Boolean(existingInk);
@@ -625,8 +750,8 @@ export function openInkModal(existingInk = null) {
 
   openModalShell(`
     <div class="modal-header">
-      <h2 class="modal-title" id="modal-title">${isEdit ? '編輯墨水檔案' : '新增墨水入庫'}</h2>
-      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="關閉">${ICONS.close}</button>
+      <h2 class="modal-title" id="modal-title">${escapeHtml(isEdit ? t('modal.inkEditTitle') : t('modal.inkAddTitle'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
     </div>
 
     <form id="ink-form" class="modal-body">
@@ -634,31 +759,31 @@ export function openInkModal(existingInk = null) {
 
       <div class="form-row-2">
         <div class="form-field">
-          <label class="form-label" for="field-brand">品牌</label>
-          <input type="text" id="field-brand" name="brand" class="input-field" required placeholder="例如：Pilot 色彩雫" value="${escapeHtml(initial.brand)}">
+          <label class="form-label" for="field-brand">${escapeHtml(t('modal.brand'))}</label>
+          <input type="text" id="field-brand" name="brand" class="input-field" required placeholder="${escapeHtml(t('modal.brandPlaceholder'))}" value="${escapeHtml(initial.brand)}">
         </div>
         <div class="form-field">
-          <label class="form-label" for="field-name">墨水名稱</label>
-          <input type="text" id="field-name" name="name" class="input-field" required placeholder="例如：月夜 Tsuki-yo" value="${escapeHtml(initial.name)}">
+          <label class="form-label" for="field-name">${escapeHtml(t('modal.inkName'))}</label>
+          <input type="text" id="field-name" name="name" class="input-field" required placeholder="${escapeHtml(t('modal.inkNamePlaceholder'))}" value="${escapeHtml(initial.name)}">
         </div>
       </div>
 
       <div class="form-row-2">
         <div class="form-field">
-          <label class="form-label" for="field-family">色系分類</label>
+          <label class="form-label" for="field-family">${escapeHtml(t('modal.family'))}</label>
           <select id="field-family" name="family" class="input-field">
             ${renderFamilyOptions(initial.family)}
           </select>
         </div>
         <div class="form-field">
-          <label class="form-label" for="field-capacity">原瓶容量（ml）</label>
+          <label class="form-label" for="field-capacity">${escapeHtml(t('modal.capacityMl'))}</label>
           <input type="number" id="field-capacity" name="capacityMl" class="input-field" min="1" max="1000" step="0.5" required value="${escapeHtml(initial.capacityMl)}">
         </div>
       </div>
 
       <div class="form-field">
         <div class="form-label">
-          <label for="field-remaining">剩餘百分比</label>
+          <label for="field-remaining">${escapeHtml(t('modal.remainingPct'))}</label>
           <span class="form-hint" id="remaining-ml-hint"></span>
         </div>
         <div class="range-row">
@@ -670,7 +795,7 @@ export function openInkModal(existingInk = null) {
       <label class="checkbox-row">
         <input type="checkbox" id="field-inked" name="isInked" ${initial.isInked ? 'checked' : ''}>
         <span style="display:inline-flex;width:14px;height:14px;">${ICONS.nib}</span>
-        <span>目前正在鋼筆上墨中</span>
+        <span>${escapeHtml(t('modal.isInked'))}</span>
       </label>
 
       ${
@@ -678,9 +803,9 @@ export function openInkModal(existingInk = null) {
           ? `
         <div id="inline-pen-panel" class="sub-panel" ${initial.isInked ? '' : 'hidden'}>
           <div class="form-field">
-            <label class="form-label" for="inline-pen-choice">指定上墨鋼筆（可選已存或新填）</label>
+            <label class="form-label" for="inline-pen-choice">${escapeHtml(t('modal.inlinePenLabel'))}</label>
             <select id="inline-pen-choice" class="input-field">
-              <option value="__none__">暫不指定特定鋼筆</option>
+              <option value="__none__">${escapeHtml(t('modal.inlinePenNone'))}</option>
               ${pens
                 .map(
                   (p) => `
@@ -690,18 +815,18 @@ export function openInkModal(existingInk = null) {
               `
                 )
                 .join('')}
-              <option value="__new__">+ 自行填寫新鋼筆…</option>
+              <option value="__new__">${escapeHtml(t('modal.inlinePenNew'))}</option>
             </select>
           </div>
 
           <div id="inline-new-pen-fields" class="form-grid" hidden>
             <div class="form-row-2">
               <div class="form-field">
-                <label class="form-label" for="inline-new-pen-name">鋼筆名稱</label>
-                <input type="text" id="inline-new-pen-name" class="input-field" placeholder="例如：Lamy Safari">
+                <label class="form-label" for="inline-new-pen-name">${escapeHtml(t('modal.inlinePenName'))}</label>
+                <input type="text" id="inline-new-pen-name" class="input-field" placeholder="${escapeHtml(t('modal.inlinePenNamePh'))}">
               </div>
               <div class="form-field">
-                <label class="form-label" for="inline-new-pen-cap">上墨容量（ml）</label>
+                <label class="form-label" for="inline-new-pen-cap">${escapeHtml(t('modal.inlinePenCap'))}</label>
                 <input type="number" id="inline-new-pen-cap" class="input-field" min="0.05" max="20" step="0.05" value="0.8">
               </div>
             </div>
@@ -709,7 +834,7 @@ export function openInkModal(existingInk = null) {
 
           <label class="checkbox-row" id="inline-deduct-row" style="padding:8px 10px;" hidden>
             <input type="checkbox" id="inline-deduct-check" checked>
-            <span id="inline-deduct-label">同時自動扣除這次上墨容量</span>
+            <span id="inline-deduct-label"></span>
           </label>
         </div>
       `
@@ -717,14 +842,14 @@ export function openInkModal(existingInk = null) {
       }
 
       <div class="form-field">
-        <label class="form-label" for="field-note">備註（選填）</label>
-        <textarea id="field-note" name="note" class="input-field" rows="2" placeholder="紙張表現、Sheen、適配筆尖、購入日期等…">${escapeHtml(initial.note)}</textarea>
+        <label class="form-label" for="field-note">${escapeHtml(t('modal.noteOptional'))}</label>
+        <textarea id="field-note" name="note" class="input-field" rows="2" placeholder="${escapeHtml(t('modal.inkNotePh'))}">${escapeHtml(initial.note)}</textarea>
       </div>
     </form>
 
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
-      <button type="submit" form="ink-form" class="btn btn-primary">${isEdit ? '儲存變更' : '加入墨水庫'}</button>
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('common.cancel'))}</button>
+      <button type="submit" form="ink-form" class="btn btn-primary">${escapeHtml(isEdit ? t('common.save') : t('modal.btnAddInk'))}</button>
     </div>
   `);
 
@@ -752,7 +877,7 @@ export function openInkModal(existingInk = null) {
       ? existingInk.remainingMl
       : Math.round(((cap * pct) / 100) * 100) / 100;
     remReadout.textContent = `${pct}%`;
-    remMlHint.textContent = `約剩 ${formatMl(ml)} ml`;
+    remMlHint.textContent = t('modal.remainingApprox', { ml: formatMl(ml) });
   }
   capInput.addEventListener('input', () => {
     remainingSliderTouched = true;
@@ -775,11 +900,11 @@ export function openInkModal(existingInk = null) {
 
     if (val === '__new__') {
       const ml = formatMl(Number(inlineNewPenCap.value) || 0.8);
-      inlineDeductLabel.textContent = `同時自動扣除本次上墨容量（-${ml} ml）`;
+      inlineDeductLabel.textContent = t('modal.inlineDeduct', { ml });
     } else if (val !== '__none__') {
       const chosen = pens.find((p) => p.id === val);
       const ml = chosen ? formatMl(chosen.fillCapacityMl) : '0.8';
-      inlineDeductLabel.textContent = `同時自動扣除本次上墨容量（-${ml} ml）`;
+      inlineDeductLabel.textContent = t('modal.inlineDeduct', { ml });
     }
   }
 
@@ -795,7 +920,7 @@ export function openInkModal(existingInk = null) {
     e.preventDefault();
     const hex = normalizeHex(sheet.querySelector('#field-hex').value);
     if (!hex) {
-      showToast('請上傳圖片吸色或輸入有效的 6 碼 Hex 色碼（如 #22495A）');
+      showToast(t('modal.invalidHex'));
       return;
     }
 
@@ -815,7 +940,7 @@ export function openInkModal(existingInk = null) {
 
     if (isEdit) {
       updateInk(existingInk.id, payload);
-      showToast(`已更新「${payload.name}」`);
+      showToast(t('modal.toastInkUpdated', { name: payload.name }));
       closeModal();
       return;
     }
@@ -834,7 +959,7 @@ export function openInkModal(existingInk = null) {
             deductFromInk: deduct
           });
           if (r.ok && deduct) {
-            showToast(`已入庫並上墨至「${penName}」，自動扣除 ${formatMl(r.deductedMl)} ml`);
+            showToast(t('modal.toastInkAddedDeducted', { pen: penName, ml: formatMl(r.deductedMl) }));
             closeModal();
             return;
           }
@@ -846,19 +971,19 @@ export function openInkModal(existingInk = null) {
           deductFromInk: deduct
         });
         if (r.ok && deduct) {
-          showToast(`已入庫並上墨至「${formatPenDisplayName(r.pen)}」，自動扣除 ${formatMl(r.deductedMl)} ml`);
+          showToast(t('modal.toastInkAddedDeducted', { pen: formatPenDisplayName(r.pen), ml: formatMl(r.deductedMl) }));
           closeModal();
           return;
         }
       }
     }
 
-    showToast(`已將「${payload.name}」加入墨水庫`);
+    showToast(t('modal.toastInkAdded', { name: payload.name }));
     closeModal();
   });
 }
 
-/* ---------- 4. Add Wishlist Modal (with Live Same-Family Comparison) ---------- */
+/* ---------- 5. Add Hold List Modal (Neutral Tone + Live Same-Family Comparison) ---------- */
 
 export function openWishlistModal() {
   const defaultFamily = 'blue-black';
@@ -866,47 +991,46 @@ export function openWishlistModal() {
 
   openModalShell(`
     <div class="modal-header">
-      <h2 class="modal-title" id="modal-title">加入冷靜期願望單</h2>
-      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="關閉">${ICONS.close}</button>
+      <h2 class="modal-title" id="modal-title">${escapeHtml(t('modal.holdAddTitle'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
     </div>
 
     <form id="wishlist-form" class="modal-body">
-      ${renderColorExtractorSection(defaultHex, '上傳想買的墨水試色圖，立即與已擁有的同色系墨水比對。')}
+      ${renderColorExtractorSection(defaultHex, t('extractor.holdNote'))}
 
       <div class="form-row-2">
         <div class="form-field">
-          <label class="form-label" for="field-brand">品牌</label>
-          <input type="text" id="field-brand" name="brand" class="input-field" required placeholder="例如：Sailor 寫樂">
+          <label class="form-label" for="field-brand">${escapeHtml(t('modal.brand'))}</label>
+          <input type="text" id="field-brand" name="brand" class="input-field" required placeholder="${escapeHtml(t('modal.brandPlaceholder'))}">
         </div>
         <div class="form-field">
-          <label class="form-label" for="field-name">想買的墨水名稱</label>
-          <input type="text" id="field-name" name="name" class="input-field" required placeholder="例如：蒼墨 Souboku">
+          <label class="form-label" for="field-name">${escapeHtml(t('modal.holdNameLabel'))}</label>
+          <input type="text" id="field-name" name="name" class="input-field" required placeholder="${escapeHtml(t('modal.holdNamePh'))}">
         </div>
       </div>
 
       <div class="form-field">
-        <label class="form-label" for="field-family">色系分類（自動跳出同色系對比）</label>
+        <label class="form-label" for="field-family">${escapeHtml(t('modal.holdFamilyLabel'))}</label>
         <select id="field-family" name="family" class="input-field">
           ${renderFamilyOptions(defaultFamily)}
         </select>
       </div>
 
-      <!-- Live Same-Family Comparison Mount -->
       <div id="live-compare-mount">
         ${renderSameFamilyCompareHtml(defaultFamily, defaultHex)}
       </div>
 
       <div class="form-field">
-        <label class="form-label" for="field-note">想買的原因 / 理性筆記（選填）</label>
-        <textarea id="field-note" name="note" class="input-field" rows="2" placeholder="為什麼被燒到？目前手邊真的沒有可替代色嗎？"></textarea>
+        <label class="form-label" for="field-note">${escapeHtml(t('modal.holdNoteLabel'))}</label>
+        <textarea id="field-note" name="note" class="input-field" rows="2" placeholder="${escapeHtml(t('modal.holdNotePh'))}"></textarea>
       </div>
     </form>
 
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" data-close-modal>先不買了</button>
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('modal.holdCancelBtn'))}</button>
       <button type="submit" form="wishlist-form" class="btn btn-primary">
         ${ICONS.hourglass}
-        <span>開啟 ${COOLDOWN_DAYS} 天冷靜倒數</span>
+        <span>${escapeHtml(t('modal.holdSubmitBtn', { days: COOLDOWN_DAYS }))}</span>
       </button>
     </div>
   `);
@@ -932,7 +1056,7 @@ export function openWishlistModal() {
     e.preventDefault();
     const hex = normalizeHex(hexInput.value);
     if (!hex) {
-      showToast('請上傳試色圖吸色或輸入有效的 Hex 色碼');
+      showToast(t('modal.invalidHex'));
       return;
     }
     const item = addWishlistItem({
@@ -942,18 +1066,18 @@ export function openWishlistModal() {
       hex,
       note: sheet.querySelector('#field-note').value
     });
-    showToast(`已將「${item.name}」放入清單，開始 ${COOLDOWN_DAYS} 天冷靜期`);
+    showToast(t('hold.toastAdded', { name: item.name, days: COOLDOWN_DAYS }));
     closeModal();
   });
 }
 
-/* ---------- 5. Promote Matured Wishlist Item to Inventory ---------- */
+/* ---------- 6. Promote Matured Hold Item to Inventory ---------- */
 
 export function openPromoteModal(wishlistItem) {
   openModalShell(`
     <div class="modal-header">
-      <h2 class="modal-title" id="modal-title">冷靜期滿 · 確認入庫</h2>
-      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="關閉">${ICONS.close}</button>
+      <h2 class="modal-title" id="modal-title">${escapeHtml(t('modal.promoteTitle'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
     </div>
 
     <form id="promote-form" class="modal-body">
@@ -961,25 +1085,25 @@ export function openPromoteModal(wishlistItem) {
         <div class="swatch-chip" style="width:44px;height:44px;background-color:${escapeHtml(wishlistItem.hex)};"></div>
         <div class="compare-info">
           <div class="compare-ink-name">${escapeHtml(wishlistItem.brand)} · ${escapeHtml(wishlistItem.name)}</div>
-          <div class="compare-ink-meta">${escapeHtml(wishlistItem.hex)} · 已通過 30 天冷靜考驗</div>
+          <div class="compare-ink-meta">${escapeHtml(t('modal.promoteMeta', { hex: wishlistItem.hex, days: COOLDOWN_DAYS }))}</div>
         </div>
       </div>
 
       <div class="form-field">
-        <label class="form-label" for="promote-capacity">購入容量（ml）</label>
+        <label class="form-label" for="promote-capacity">${escapeHtml(t('modal.promoteCap'))}</label>
         <input type="number" id="promote-capacity" class="input-field" min="1" max="1000" step="0.5" value="30" required>
       </div>
 
       <label class="checkbox-row">
         <input type="checkbox" id="promote-inked">
         <span style="display:inline-flex;width:14px;height:14px;">${ICONS.nib}</span>
-        <span>立刻標記為上墨中</span>
+        <span>${escapeHtml(t('modal.promoteInked'))}</span>
       </label>
     </form>
 
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
-      <button type="submit" form="promote-form" class="btn btn-primary">確認轉入墨水庫</button>
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('common.cancel'))}</button>
+      <button type="submit" form="promote-form" class="btn btn-primary">${escapeHtml(t('modal.promoteSubmit'))}</button>
     </div>
   `);
 
@@ -994,24 +1118,24 @@ export function openPromoteModal(wishlistItem) {
       showToast(res.error);
       return;
     }
-    showToast(`已將「${res.ink.name}」移入墨水庫`);
+    showToast(t('modal.toastPromoted', { name: res.ink.name }));
     closeModal();
   });
 }
 
-/* ---------- 6. Minimalist Confirm Dialog ---------- */
+/* ---------- 7. Minimalist Confirm Dialog ---------- */
 
-export function openConfirmModal({ title, message, confirmLabel = '確認', danger = false, onConfirm }) {
+export function openConfirmModal({ title, message, confirmLabel = t('common.confirm'), danger = false, onConfirm }) {
   openModalShell(`
     <div class="modal-header">
       <h2 class="modal-title" id="modal-title">${escapeHtml(title)}</h2>
-      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="關閉">${ICONS.close}</button>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
     </div>
     <div class="modal-body">
       <p class="panel-desc" style="color:var(--ink-primary);">${escapeHtml(message)}</p>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn btn-secondary" data-close-modal>取消</button>
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('common.cancel'))}</button>
       <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" id="confirm-ok-btn">${escapeHtml(confirmLabel)}</button>
     </div>
   `);

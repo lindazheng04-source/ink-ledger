@@ -74,13 +74,69 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .brand-lockup {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+/* Minimalist Trilingual Switcher */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-card);
+  overflow: hidden;
+}
+
+.lang-btn {
+  padding: 5px 7px;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: var(--ink-muted);
+  border-right: 1px solid var(--border);
+  transition: background-color var(--ease), color var(--ease);
+}
+
+.lang-btn:last-child {
+  border-right: none;
+}
+
+.lang-btn:hover {
+  color: var(--ink-primary);
+}
+
+.lang-btn.is-active {
+  background-color: var(--ink-primary);
+  color: var(--bg-card);
+  font-weight: 500;
+}
+
+@media (max-width: 440px) {
+  .brand-subtitle {
+    display: none;
+  }
+
+  .brand-title {
+    font-size: 1.02rem;
+  }
+
+  .lang-btn {
+    padding: 5px 6px;
+    font-size: 0.7rem;
+  }
 }
 
 .brand-nib {
@@ -124,7 +180,7 @@ a {
   margin: 0 auto;
   padding: 0 var(--space-4);
   display: none;
-  gap: var(--space-6);
+  gap: var(--space-5);
   border-top: 1px solid var(--border);
 }
 
@@ -212,7 +268,7 @@ a {
   backdrop-filter: blur(8px);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .bottom-tab {
@@ -222,8 +278,10 @@ a {
   justify-content: center;
   gap: 3px;
   color: var(--ink-muted);
-  font-size: 0.74rem;
-  letter-spacing: 0.03em;
+  font-size: 0.68rem;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  padding: 0 2px;
   transition: color var(--ease);
 }
 
