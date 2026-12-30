@@ -1,0 +1,163 @@
+// Constants, Color Families, 2D Monochrome Silhouettes, and Optional Sample Data
+
+export const STORAGE_KEY = 'ink_ledger_v1';
+export const BACKUP_VERSION = 1;
+export const COOLDOWN_DAYS = 30;
+export const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+
+export const COLOR_FAMILIES = [
+  { id: 'blue-black', label: '藍黑色系', dot: '#283A4E' },
+  { id: 'blue',       label: '藍色系',   dot: '#3D6A96' },
+  { id: 'green',      label: '綠色系',   dot: '#3B6353' },
+  { id: 'red',        label: '紅・粉色系', dot: '#9A4850' },
+  { id: 'purple',     label: '紫色系',   dot: '#5F466B' },
+  { id: 'brown',      label: '棕・橘色系', dot: '#7B533E' },
+  { id: 'yellow',     label: '黃・金色系', dot: '#B38C40' },
+  { id: 'black',      label: '黑・灰色系', dot: '#343330' }
+];
+
+export const FAMILY_MAP = Object.fromEntries(
+  COLOR_FAMILIES.map((f) => [f.id, f])
+);
+
+// 2D Flat Monochrome SVG Silhouettes (minimalist black-and-white ink ledger aesthetic)
+export const ICONS = {
+  // Flat 2D silhouette of a fountain pen nib
+  nib: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2.2L6.2 13.6l3.1 2.9V21h5.4v-4.5l3.1-2.9L12 2.2zm-.65 3.1v6.4a1.65 1.65 0 1 0 1.3 0V5.3h-1.3z"/>
+  </svg>`,
+
+  // Flat 2D silhouette of an ink bottle
+  bottle: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+    <path d="M9 3h6v3H9z"/>
+    <path d="M10 6v2.2L6 11v9.5h12V11l-4-2.8V6"/>
+    <path d="M6.5 14.5h11"/>
+  </svg>`,
+
+  // Flat 2D silhouette of an hourglass (cooldown timer)
+  hourglass: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+    <path d="M6 3h12M6 21h12"/>
+    <path d="M7.5 3v4.2L12 12l4.5-4.8V3"/>
+    <path d="M7.5 21v-4.2L12 12l4.5 4.8V21"/>
+  </svg>`,
+
+  // Flat 2D silhouette of an archive box (JSON data backup)
+  archive: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+    <path d="M3.5 4.5h17v4h-17z"/>
+    <path d="M5 8.5v11h14v-11"/>
+    <path d="M9.5 13h5"/>
+  </svg>`,
+
+  plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">
+    <path d="M12 5v14M5 12h14"/>
+  </svg>`,
+
+  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">
+    <path d="M6 6l12 12M18 6L6 18"/>
+  </svg>`,
+
+  image: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+    <rect x="3.5" y="4.5" width="17" height="15"/>
+    <circle cx="9" cy="9.5" r="1.4" fill="currentColor" stroke="none"/>
+    <path d="M4.5 17.5l4.8-4.8 3.2 3.2 3-3 4 4.6"/>
+  </svg>`,
+
+  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true">
+    <rect x="5" y="11" width="14" height="9.5"/>
+    <path d="M8.5 11V7.8a3.5 3.5 0 0 1 7 0V11"/>
+  </svg>`,
+
+  download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true">
+    <path d="M12 4v11.5M7.5 11.5L12 16l4.5-4.5M4.5 19.5h15"/>
+  </svg>`,
+
+  upload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true">
+    <path d="M12 16V4.5M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/>
+  </svg>`
+};
+
+export function createSampleData() {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  return {
+    inks: [
+      {
+        id: 'sample-ink-1',
+        brand: 'Pilot 色彩雫',
+        name: '月夜 Tsuki-yo',
+        family: 'blue-black',
+        hex: '#22495A',
+        capacityMl: 50,
+        remainingPct: 72,
+        isInked: true,
+        note: '巴川紙上會有微紅 Sheen，搭配 M 尖寫感極佳。',
+        createdAt: now - 90 * day,
+        updatedAt: now - 2 * day
+      },
+      {
+        id: 'sample-ink-2',
+        brand: 'Sailor 四季織',
+        name: '山鳥 Yamadori',
+        family: 'blue-black',
+        hex: '#1F535C',
+        capacityMl: 20,
+        remainingPct: 85,
+        isInked: false,
+        note: '偏綠調的深孔雀藍，流動性高。',
+        createdAt: now - 60 * day,
+        updatedAt: now - 10 * day
+      },
+      {
+        id: 'sample-ink-3',
+        brand: 'J. Herbin',
+        name: '長春藤綠 Lierre Sauvage',
+        family: 'green',
+        hex: '#315C41',
+        capacityMl: 30,
+        remainingPct: 45,
+        isInked: true,
+        note: '沉穩耐看的森林綠，適合日常筆記。',
+        createdAt: now - 120 * day,
+        updatedAt: now - 5 * day
+      },
+      {
+        id: 'sample-ink-4',
+        brand: 'Taccia 浮世繪',
+        name: '寫樂紅 Sharaku Aka',
+        family: 'red',
+        hex: '#8C3B3A',
+        capacityMl: 40,
+        remainingPct: 90,
+        isInked: false,
+        note: '低飽和復古磚紅，適合批註與節氣抄寫。',
+        createdAt: now - 40 * day,
+        updatedAt: now - 40 * day
+      }
+    ],
+    wishlist: [
+      {
+        id: 'sample-wish-1',
+        brand: 'Sailor 寫樂',
+        name: '蒼墨 Souboku',
+        family: 'blue-black',
+        hex: '#284C5E',
+        note: '防水顏料墨水，但其實月夜和山鳥都還沒寫完一半。',
+        createdAt: now - 8 * day,
+        cooldownEndsAt: now + 22 * day
+      },
+      {
+        id: 'sample-wish-2',
+        brand: 'Diamine',
+        name: 'Oxblood',
+        family: 'red',
+        hex: '#6B2428',
+        note: '深暗酒紅，已滿 30 天冷靜期，可重新評估是否真的需要。',
+        createdAt: now - 32 * day,
+        cooldownEndsAt: now - 2 * day
+      }
+    ],
+    stats: {
+      extinguishedCount: 3
+    }
+  };
+}

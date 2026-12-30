@@ -1,0 +1,55 @@
+/* Design Tokens: Warm Off-White Paper & Muted Ink Palette */
+:root {
+  /* Paper & Surface Palette */
+  --bg-paper: #F7F4EE;
+  --bg-paper-deep: #EFEAE0;
+  --bg-card: #FCFBF8;
+  --bg-card-hover: #F9F6F0;
+  --bg-subtle: #F2EDE4;
+
+  /* Ink Typography Palette (Low-saturation charcoal & warm grays) */
+  --ink-primary: #2B2926;
+  --ink-secondary: #686259;
+  --ink-muted: #989186;
+  --ink-faint: #B8B1A6;
+
+  /* Borders & Hairlines */
+  --border: #E5DFD3;
+  --border-strong: #D2C9B9;
+  --border-focus: #5B554C;
+
+  /* Muted Semantic Accents */
+  --accent-inked: #4E6655;      /* Muted moss / sage for currently inked */
+  --accent-inked-bg: #ECF0EC;
+  --accent-cooldown: #8F5B4A;   /* Muted terracotta / rust for cooldown warning */
+  --accent-cooldown-bg: #F5ECE9;
+  --accent-ready: #4D6270;      /* Muted slate blue for cooldown finished */
+  --accent-ready-bg: #EBF0F3;
+  --accent-danger: #8C4440;
+  --accent-danger-bg: #F6EAE9;
+
+  /* Typography */
+  --font-serif: "Noto Serif TC", "Songti TC", "PMingLiU", Georgia, serif;
+  --font-sans: "Noto Sans TC", -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Spacing & Sizing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --container-max: 760px;
+  --bottom-nav-height: 62px;
+
+  /* Subtle transition (no flashy animations) */
+  --ease: 150ms ease;
+}

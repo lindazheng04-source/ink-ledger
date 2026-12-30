@@ -1,0 +1,10 @@
+{
+  "name": "墨跡帳 · 鋼筆墨水庫存與冷靜清單",
+  "short_name": "墨跡帳",
+  "description": "極簡純前端鋼筆墨水庫存管理與 30 天防衝動購物冷靜期清單",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F7F4EE",
+  "theme_color": "#F7F4EE",
+  "lang": "zh-Hant"
+}

@@ -1,2 +1,40 @@
-# ink-ledger
-Minimalist fountain pen ink inventory and 30-day anti-impulse cooldown wishlist web app
+# 墨跡帳 · 鋼筆墨水庫存與防衝動購物管理
+
+純前端（HTML / CSS / ES Modules）極簡鋼筆墨水庫存與 30 天冷靜期願望單 Web App，無須後端，所有資料儲存在瀏覽器 `localStorage`，並支援一鍵匯出 / 匯入 JSON 備份以便於手機與電腦間同步。
+
+## 特色與功能
+
+- **溫潤米白紙張風格**：低飽和度沉穩配色、純文字與 Hex 色塊（swatch）介面、2D 平面黑白剪影圖示，支援行動裝置底部切換分頁與桌面頂部分頁。
+- **墨水庫管理**：
+  - 新增 / 編輯 / 刪除墨水（品牌、名稱、色系分類、Hex 色碼、容量與剩餘百分比、備註、是否正在上墨中）。
+  - **圖片自動吸色**：上傳墨水色卡或試色照片，自動略過白紙背景並擷取占比最高的主色碼（附前 5 候選色塊與點圖微調吸色）。
+  - 依色系分類、上墨中狀態與關鍵字快速篩選。
+- **冷靜期願望單（防囤貨）**：
+  - 新增想買的新墨水時，即時跳出「已擁有的同色系墨水」雙色塊對比與剩餘容量提醒。
+  - 強制開啟 **30 天冷靜倒數計時**，未滿期前鎖定入庫按鈕，隨時可點選「成功滅火」。
+- **資料管理與備份**：
+  - 資料持久化邏輯（`js/storage.js`、`js/store.js`）與 UI 視圖分離。
+  - 一鍵匯出 JSON 備份檔；匯入時支援「合併匯入」或「覆蓋目前資料」。
+
+## 專案結構
+
+```text
+├── index.html
+├── manifest.json
+├── css/
+│   ├── tokens.css        # 米白紙張色票與設計變數
+│   ├── base.css          # 版面架構與頂部/底部分頁導覽
+│   └── components.css    # 色塊卡片、圖片吸色器、冷靜對比與彈窗元件
+└── js/
+    ├── constants.js      # 色系定義、30 天常數、2D 黑白剪影 SVG
+    ├── colorExtractor.js # Canvas 圖片主色吸取、去紙色與色差計算
+    ├── storage.js        # localStorage 存取與 JSON 備份驗證/合併
+    ├── store.js          # 狀態與領域邏輯（與 UI 分離）
+    ├── app.js            # 分頁路由與入口控制
+    └── ui/
+        ├── inventoryView.js
+        ├── wishlistView.js
+        ├── dataView.js
+        ├── inkModal.js
+        └── toast.js
+```
