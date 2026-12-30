@@ -383,6 +383,15 @@ export function parseAndValidateBackup(jsonText) {
     return { ok: false, error: t('err.invalidStructure') };
   }
 
+  if (typeof parsed.app === 'string' && parsed.app.trim() && parsed.app.trim() !== 'ink-ledger') {
+    const appNames = {
+      'paper-bujo': '紙上收件匣 (paper-bujo)',
+      'reading-bookmark': '斷點書籤 (reading-bookmark)'
+    };
+    const label = appNames[parsed.app.trim()] || parsed.app.trim();
+    return { ok: false, error: t('err.wrongApp', { app: label }) };
+  }
+
   const source = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
   if (
     !Array.isArray(source.inks) &&
