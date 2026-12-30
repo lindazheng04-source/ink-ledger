@@ -1,5 +1,12 @@
 // Pure Application State Store & Domain Logic (Separated from UI)
-import { COOLDOWN_DAYS, COOLDOWN_MS, PAPER_LAYOUTS, PAPER_TYPES, createSampleData } from './constants.js';
+import {
+  COOLDOWN_DAYS,
+  COOLDOWN_MS,
+  PAPER_SIZES,
+  PAPER_LAYOUTS,
+  PAPER_TYPES,
+  createSampleData
+} from './constants.js';
 import {
   createEmptyState,
   generateId,
@@ -141,6 +148,34 @@ export function deleteInk(id) {
   persistAndNotify();
 }
 
+export function archiveFinishedInk(id) {
+  const ink = state.inks.find((i) => i.id === id);
+  if (!ink) return null;
+
+  const now = Date.now();
+  const archived = {
+    id: ink.id, // Preserve original id so cumulative consumptionLogs stay linked!
+    category: 'ink',
+    brand: ink.brand,
+    name: ink.name,
+    family: ink.family,
+    hex: ink.hex,
+    capacityMl: ink.capacityMl,
+    archivedAt: new Date(now).toISOString()
+  };
+
+  state = {
+    ...state,
+    inks: state.inks.filter((i) => i.id !== id),
+    pens: (state.pens || []).map((p) =>
+      p.currentInkId === id ? { ...p, currentInkId: null, updatedAt: now } : p
+    ),
+    archivedItems: [archived, ...(state.archivedItems || []).filter((a) => a.id !== id)]
+  };
+  persistAndNotify();
+  return archived;
+}
+
 export function getPensUsingInk(inkId) {
   return (state.pens || []).filter((p) => p.currentInkId === inkId);
 }
@@ -158,7 +193,7 @@ export function getInventoryStats() {
   };
 }
 
-/* ---------- Pens CRUD & Inking with Automatic Capacity Deduction ---------- */
+/* ---------- Pens CRUD & Inking with Automatic Capacity Deduction & Usage Logging ---------- */
 
 export function addPen(input) {
   const now = Date.now();
@@ -254,6 +289,7 @@ export function recordInking({
   if (!ink) return { ok: false, error: t('err.inkNotFound') };
 
   const now = Date.now();
+  const isoNow = new Date(now).toISOString();
   let nextPens = [...(state.pens || [])];
   let targetPen = null;
   let previousInkId = null;
@@ -297,7 +333,7 @@ export function recordInking({
       : p
   );
 
-  const actualDeducted = deductFromInk ? Math.min(ink.remainingMl, requestedAmount) : 0;
+  const actualDeducted = deductFromInk ? round2(Math.min(ink.remainingMl, requestedAmount)) : 0;
   const nextRemainingMl = deductFromInk
     ? Math.max(0, round2(ink.remainingMl - requestedAmount))
     : ink.remainingMl;
@@ -321,30 +357,52 @@ export function recordInking({
     nextInks = syncInkInkedFlag(nextInks, nextPens, previousInkId);
   }
 
+  const penDisplay = formatPenDisplayName(targetPen);
+  const inkDisplay = `${ink.brand} · ${ink.name}`;
+
   const logEntry = {
     id: generateId('log'),
     inkId: ink.id,
     penId: targetPen.id,
-    penLabel: formatPenDisplayName(targetPen),
-    inkLabel: `${ink.brand} · ${ink.name}`,
+    penLabel: penDisplay,
+    inkLabel: inkDisplay,
     inkHex: ink.hex,
     amountMl: requestedAmount,
     deducted: Boolean(deductFromInk),
     timestamp: now
   };
 
+  let nextConsumptionLogs = state.consumptionLogs || [];
+  if (deductFromInk && actualDeducted > 0) {
+    const cEntry = {
+      id: generateId('clog'),
+      timestamp: isoNow,
+      category: 'ink',
+      itemId: ink.id,
+      itemName: inkDisplay,
+      delta: actualDeducted,
+      meta: {
+        pen: penDisplay,
+        hex: ink.hex,
+        family: ink.family
+      }
+    };
+    nextConsumptionLogs = [cEntry, ...nextConsumptionLogs].slice(0, 1000);
+  }
+
   state = {
     ...state,
     inks: nextInks,
     pens: nextPens,
-    inkingLogs: [logEntry, ...(state.inkingLogs || [])].slice(0, 200)
+    inkingLogs: [logEntry, ...(state.inkingLogs || [])].slice(0, 200),
+    consumptionLogs: nextConsumptionLogs
   };
   persistAndNotify();
 
   return {
     ok: true,
     pen: targetPen,
-    deductedMl: round2(actualDeducted),
+    deductedMl: actualDeducted,
     remainingMl: nextRemainingMl,
     remainingPct: nextRemainingPct,
     log: logEntry
@@ -395,7 +453,7 @@ export function getPenStats() {
   return { totalPens, inkedPens, totalFills };
 }
 
-/* ---------- Papers CRUD (Minimalist Whole-Pad Tracker) ---------- */
+/* ---------- Papers CRUD (with Standard Size, Anti-Misclick Archive & Usage Logging) ---------- */
 
 export function addPaper(input) {
   const name = String(input.name || '').trim();
@@ -408,9 +466,14 @@ export function addPaper(input) {
     : totalSheets;
   const now = Date.now();
 
+  const size = PAPER_SIZES.includes(input.size) ? input.size : 'A5';
+  const customSize = size === 'custom' ? String(input.customSize || '').trim().slice(0, 40) : '';
+
   const entry = {
     id: generateId('paper'),
     name: name.slice(0, 120),
+    size,
+    customSize,
     layout: PAPER_LAYOUTS.includes(input.layout) ? input.layout : 'lined',
     paperType: PAPER_TYPES.includes(input.paperType) ? input.paperType : 'daily',
     totalSheets,
@@ -443,9 +506,16 @@ export function updatePaper(id, patch) {
       ? Math.max(0, Math.min(totalSheets, rawRem))
       : Math.min(totalSheets, paper.remainingSheets);
 
+    const nextSize = patch.size !== undefined && PAPER_SIZES.includes(patch.size) ? patch.size : paper.size;
+    const nextCustomSize = nextSize === 'custom'
+      ? (patch.customSize !== undefined ? String(patch.customSize).trim().slice(0, 40) : (paper.customSize || ''))
+      : '';
+
     updated = {
       ...paper,
       name: patch.name !== undefined ? (String(patch.name).trim().slice(0, 120) || paper.name) : paper.name,
+      size: nextSize,
+      customSize: nextCustomSize,
       layout: patch.layout !== undefined && PAPER_LAYOUTS.includes(patch.layout) ? patch.layout : paper.layout,
       paperType: patch.paperType !== undefined && PAPER_TYPES.includes(patch.paperType) ? patch.paperType : paper.paperType,
       totalSheets,
@@ -461,12 +531,108 @@ export function updatePaper(id, patch) {
   return updated;
 }
 
+/**
+ * Adjusts remaining sheets by delta (-1 for sheet used, +1 for accidental tap undo).
+ * Automatically records or offsets consumptionLogs so +1 undo does not inflate consumption totals.
+ */
 export function adjustPaperSheets(id, delta) {
   const paper = (state.papers || []).find((p) => p.id === id);
   if (!paper) return null;
+
   const nextRem = Math.max(0, Math.min(paper.totalSheets, paper.remainingSheets + delta));
-  if (nextRem === paper.remainingSheets) return paper;
-  return updatePaper(id, { remainingSheets: nextRem });
+  const actualSheetChange = nextRem - paper.remainingSheets; // -1 when consumed, +1 when undone
+  if (actualSheetChange === 0) return paper;
+
+  const now = Date.now();
+  const isoNow = new Date(now).toISOString();
+  const consumedDelta = -actualSheetChange; // +1 when consumed, -1 when undone
+
+  let nextLogs = [...(state.consumptionLogs || [])];
+  if (consumedDelta > 0) {
+    nextLogs.unshift({
+      id: generateId('clog'),
+      timestamp: isoNow,
+      category: 'paper',
+      itemId: paper.id,
+      itemName: paper.name,
+      delta: consumedDelta,
+      meta: {
+        size: paper.size,
+        customSize: paper.customSize || '',
+        layout: paper.layout,
+        paperType: paper.paperType
+      }
+    });
+  } else {
+    // Undo (+1): first cancel a recent +1 entry within 24h to keep log clean; otherwise append -1 offset
+    const dayAgo = now - 24 * 60 * 60 * 1000;
+    const recentIdx = nextLogs.findIndex(
+      (log) =>
+        log.category === 'paper' &&
+        log.itemId === paper.id &&
+        log.delta === 1 &&
+        Date.parse(log.timestamp) >= dayAgo
+    );
+    if (recentIdx !== -1) {
+      nextLogs.splice(recentIdx, 1);
+    } else {
+      nextLogs.unshift({
+        id: generateId('clog'),
+        timestamp: isoNow,
+        category: 'paper',
+        itemId: paper.id,
+        itemName: paper.name,
+        delta: consumedDelta,
+        meta: {
+          size: paper.size,
+          customSize: paper.customSize || '',
+          layout: paper.layout,
+          paperType: paper.paperType,
+          correction: true
+        }
+      });
+    }
+  }
+
+  let updatedPaper = null;
+  const nextPapers = (state.papers || []).map((p) => {
+    if (p.id !== id) return p;
+    updatedPaper = { ...p, remainingSheets: nextRem, updatedAt: now };
+    return updatedPaper;
+  });
+
+  state = {
+    ...state,
+    papers: nextPapers,
+    consumptionLogs: nextLogs.slice(0, 1000)
+  };
+  persistAndNotify();
+  return updatedPaper;
+}
+
+export function archiveFinishedPaper(id) {
+  const paper = (state.papers || []).find((p) => p.id === id);
+  if (!paper) return null;
+
+  const archived = {
+    id: paper.id, // Preserve original id so cumulative consumptionLogs stay linked!
+    category: 'paper',
+    name: paper.name,
+    size: paper.size,
+    customSize: paper.customSize || '',
+    layout: paper.layout,
+    paperType: paper.paperType,
+    totalSheets: paper.totalSheets,
+    archivedAt: new Date().toISOString()
+  };
+
+  state = {
+    ...state,
+    papers: (state.papers || []).filter((p) => p.id !== id),
+    archivedItems: [archived, ...(state.archivedItems || []).filter((a) => a.id !== id)]
+  };
+  persistAndNotify();
+  return archived;
 }
 
 export function deletePaper(id) {
@@ -475,6 +641,144 @@ export function deletePaper(id) {
     papers: (state.papers || []).filter((p) => p.id !== id)
   };
   persistAndNotify();
+}
+
+/* ---------- Consumption Digest (7d / 30d), Ack Keys, & Milestone Badges ---------- */
+
+export function getPeriodAckKey(days, now = Date.now()) {
+  const d = new Date(now);
+  const y = d.getFullYear();
+  if (days === 30) {
+    return `${y}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+  // ISO-like week bucket key (Monday-based week number)
+  const jan1 = new Date(y, 0, 1);
+  const dayOfYear = Math.floor((d - jan1) / (24 * 60 * 60 * 1000)) + 1;
+  const weekNum = Math.ceil((dayOfYear + jan1.getDay()) / 7);
+  return `${y}-W${String(weekNum).padStart(2, '0')}`;
+}
+
+export function isDigestAcknowledged(days, now = Date.now()) {
+  const field = days === 30 ? '30d' : '7d';
+  return state.digestAck?.[field] === getPeriodAckKey(days, now);
+}
+
+export function acknowledgeDigest(days, now = Date.now()) {
+  const field = days === 30 ? '30d' : '7d';
+  state = {
+    ...state,
+    digestAck: {
+      ...(state.digestAck || {}),
+      [field]: getPeriodAckKey(days, now)
+    }
+  };
+  persistAndNotify();
+}
+
+export function getConsumptionDigest(days = 7, now = Date.now()) {
+  const cutoff = now - days * 24 * 60 * 60 * 1000;
+  const logs = (state.consumptionLogs || []).filter((l) => Date.parse(l.timestamp) >= cutoff);
+
+  let inkMlRaw = 0;
+  let inkFills = 0;
+  let paperSheetsRaw = 0;
+  let specialtySheetsRaw = 0;
+  const paperBySize = {};
+
+  for (const log of logs) {
+    if (log.category === 'ink') {
+      inkMlRaw += Number(log.delta) || 0;
+      if (log.delta > 0) inkFills++;
+    } else if (log.category === 'paper') {
+      const d = Number(log.delta) || 0;
+      paperSheetsRaw += d;
+      const sizeKey = log.meta?.size === 'custom' && log.meta?.customSize
+        ? `custom:${log.meta.customSize}`
+        : (log.meta?.size || 'custom');
+      paperBySize[sizeKey] = (paperBySize[sizeKey] || 0) + d;
+      if (log.meta?.paperType === 'specialty') {
+        specialtySheetsRaw += d;
+      }
+    }
+  }
+
+  // Remove any size keys whose net sum is <= 0
+  const cleanPaperBySize = {};
+  for (const [k, v] of Object.entries(paperBySize)) {
+    if (v > 0) cleanPaperBySize[k] = v;
+  }
+
+  const archivedCount = (state.archivedItems || []).filter(
+    (a) => Date.parse(a.archivedAt) >= cutoff
+  ).length;
+
+  return {
+    days,
+    inkMl: Math.max(0, round2(inkMlRaw)),
+    inkFills,
+    paperSheets: Math.max(0, Math.round(paperSheetsRaw)),
+    specialtySheets: Math.max(0, Math.round(specialtySheetsRaw)),
+    paperBySize: cleanPaperBySize,
+    archivedCount,
+    hasActivity: inkMlRaw > 0 || paperSheetsRaw > 0 || archivedCount > 0
+  };
+}
+
+export function getItemConsumptionHistory(itemId) {
+  const entries = (state.consumptionLogs || []).filter((l) => l.itemId === itemId);
+  const netDelta = entries.reduce((sum, e) => sum + (Number(e.delta) || 0), 0);
+  return {
+    entries,
+    netTotal: Math.max(0, round2(netDelta)),
+    count: entries.length
+  };
+}
+
+export function getMilestoneBadges(now = Date.now()) {
+  const archived = state.archivedItems || [];
+  const logs = state.consumptionLogs || [];
+  const digest30 = getConsumptionDigest(30, now);
+
+  const archivedInks = archived.filter((a) => a.category === 'ink').length;
+  const archivedPapers = archived.filter((a) => a.category === 'paper').length;
+  const totalInkFills = logs.filter((l) => l.category === 'ink' && l.delta > 0).length;
+  const totalPaperSheets = Math.max(
+    0,
+    logs.filter((l) => l.category === 'paper').reduce((s, l) => s + (Number(l.delta) || 0), 0)
+  );
+
+  return [
+    {
+      id: 'firstInk',
+      icon: 'bottle',
+      unlocked: archivedInks >= 1
+    },
+    {
+      id: 'firstPaper',
+      icon: 'paper',
+      unlocked: archivedPapers >= 1
+    },
+    {
+      id: 'tenInks',
+      icon: 'drop',
+      unlocked: totalInkFills >= 10
+    },
+    {
+      id: 'hundredSheets',
+      icon: 'seal',
+      unlocked: totalPaperSheets >= 100
+    },
+    {
+      id: 'monthlyMark',
+      icon: 'calendar',
+      unlocked: digest30.inkMl >= 3 || digest30.paperSheets >= 30
+    },
+    {
+      id: 'threeFinished',
+      icon: 'medal',
+      unlocked: archived.length >= 3
+    }
+  ];
 }
 
 /* ---------- Hold List (30-Day Wishlist) Domain Logic ---------- */
@@ -622,6 +926,9 @@ export function importBackupData(incomingData, mode = 'replace') {
       pens: incomingData.pens || [],
       papers: incomingData.papers || [],
       inkingLogs: incomingData.inkingLogs || [],
+      consumptionLogs: incomingData.consumptionLogs || [],
+      archivedItems: incomingData.archivedItems || [],
+      digestAck: incomingData.digestAck || {},
       wishlist: incomingData.wishlist || [],
       stats: {
         extinguishedCount: incomingData.stats?.extinguishedCount || 0

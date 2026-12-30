@@ -1,11 +1,17 @@
 // Modals: Inking (Auto-Deduct), Pen, Paper, Ink, Hold List, Promote, Confirm
-import { COLOR_FAMILIES, COOLDOWN_DAYS, ICONS, PAPER_LAYOUTS, PAPER_TYPES } from '../constants.js';
+import { COLOR_FAMILIES, COOLDOWN_DAYS, ICONS, PAPER_LAYOUTS, PAPER_SIZES, PAPER_TYPES } from '../constants.js';
 import {
   extractColorsFromFile,
   normalizeHex,
   sampleHexFromCanvas
 } from '../colorExtractor.js';
-import { getFamilyLabel, getPaperLayoutLabel, getPaperTypeLabel, t } from '../i18n.js';
+import {
+  getFamilyLabel,
+  getPaperLayoutLabel,
+  getPaperSizeLabel,
+  getPaperTypeLabel,
+  t
+} from '../i18n.js';
 import {
   addInk,
   addPaper,
@@ -13,6 +19,7 @@ import {
   addWishlistItem,
   formatMl,
   formatPenDisplayName,
+  getItemConsumptionHistory,
   getState,
   promoteWishlistToInventory,
   recordInking,
@@ -608,12 +615,14 @@ export function openPenModal(existingPen = null) {
   });
 }
 
-/* ---------- 3. Add / Edit Paper Pad Modal (Minimalist: Name, Layout, PaperType, Total, Remaining) ---------- */
+/* ---------- 3. Add / Edit Paper Pad Modal (Name, Standard Size, Layout, PaperType, Total, Remaining) ---------- */
 
 export function openPaperModal(existingPaper = null) {
   const isEdit = Boolean(existingPaper);
   const initial = existingPaper || {
     name: '',
+    size: 'A5',
+    customSize: '',
     layout: 'lined',
     paperType: 'daily',
     totalSheets: 50,
@@ -634,6 +643,15 @@ export function openPaperModal(existingPaper = null) {
 
       <div class="form-row-2">
         <div class="form-field">
+          <label class="form-label" for="paper-size">${escapeHtml(t('modal.paperSize'))}</label>
+          <select id="paper-size" class="input-field">
+            ${PAPER_SIZES.map(
+              (sz) => `<option value="${sz}" ${sz === initial.size ? 'selected' : ''}>${escapeHtml(getPaperSizeLabel(sz, '', false))}</option>`
+            ).join('')}
+          </select>
+        </div>
+
+        <div class="form-field">
           <label class="form-label" for="paper-layout">${escapeHtml(t('modal.paperLayout'))}</label>
           <select id="paper-layout" class="input-field">
             ${PAPER_LAYOUTS.map(
@@ -641,17 +659,22 @@ export function openPaperModal(existingPaper = null) {
             ).join('')}
           </select>
         </div>
-
-        <div class="form-field">
-          <label class="form-label" for="paper-type">${escapeHtml(t('modal.paperType'))}</label>
-          <select id="paper-type" class="input-field">
-            ${PAPER_TYPES.map(
-              (pt) => `<option value="${pt}" ${pt === initial.paperType ? 'selected' : ''}>${escapeHtml(getPaperTypeLabel(pt))}</option>`
-            ).join('')}
-          </select>
-        </div>
       </div>
-      <span class="form-hint" style="margin-top:-10px;">${escapeHtml(t('modal.paperTypeHint'))}</span>
+
+      <div class="form-field" id="paper-custom-size-wrap" ${initial.size === 'custom' ? '' : 'hidden'}>
+        <label class="form-label" for="paper-custom-size">${escapeHtml(t('modal.paperCustomSize'))}</label>
+        <input type="text" id="paper-custom-size" class="input-field" maxlength="40" placeholder="${escapeHtml(t('modal.paperCustomSizePh'))}" value="${escapeHtml(initial.customSize || '')}">
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="paper-type">${escapeHtml(t('modal.paperType'))}</label>
+        <select id="paper-type" class="input-field">
+          ${PAPER_TYPES.map(
+            (pt) => `<option value="${pt}" ${pt === initial.paperType ? 'selected' : ''}>${escapeHtml(getPaperTypeLabel(pt))}</option>`
+          ).join('')}
+        </select>
+        <span class="form-hint">${escapeHtml(t('modal.paperTypeHint'))}</span>
+      </div>
 
       <div class="form-row-2">
         <div class="form-field">
@@ -679,9 +702,16 @@ export function openPaperModal(existingPaper = null) {
   `);
 
   const { sheet } = getModalElements();
+  const sizeSelect = sheet.querySelector('#paper-size');
+  const customWrap = sheet.querySelector('#paper-custom-size-wrap');
+  const customInput = sheet.querySelector('#paper-custom-size');
   const totalInput = sheet.querySelector('#paper-total');
   const remInput = sheet.querySelector('#paper-remaining');
   let remManuallyEdited = isEdit;
+
+  sizeSelect.addEventListener('change', () => {
+    customWrap.hidden = sizeSelect.value !== 'custom';
+  });
 
   totalInput.addEventListener('input', () => {
     if (!remManuallyEdited) {
@@ -714,6 +744,8 @@ export function openPaperModal(existingPaper = null) {
 
     const payload = {
       name,
+      size: sizeSelect.value,
+      customSize: sizeSelect.value === 'custom' ? customInput.value.trim() : '',
       layout: sheet.querySelector('#paper-layout').value,
       paperType: sheet.querySelector('#paper-type').value,
       totalSheets,
@@ -1123,7 +1155,76 @@ export function openPromoteModal(wishlistItem) {
   });
 }
 
-/* ---------- 7. Minimalist Confirm Dialog ---------- */
+/* ---------- 7. Cumulative Consumption History Modal (Hall of Finished) ---------- */
+
+export function openItemHistoryModal(archivedItem) {
+  const history = getItemConsumptionHistory(archivedItem.id);
+  const isInk = archivedItem.category === 'ink';
+  const formatDate = (iso) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  const summaryLine = isInk
+    ? t('ach.historyTotalInk', { cap: formatMl(archivedItem.capacityMl), logged: formatMl(history.netTotal), n: history.count })
+    : t('ach.historyTotalPaper', { total: archivedItem.totalSheets, logged: history.netTotal, n: history.count });
+
+  const headerVisual = isInk
+    ? `<span class="finished-swatch" style="background-color:${escapeHtml(archivedItem.hex)};"></span>`
+    : `<span class="finished-paper-icon">${ICONS.paper}</span>`;
+
+  const displayName = isInk ? `${archivedItem.brand} · ${archivedItem.name}` : archivedItem.name;
+
+  const entriesHtml = history.entries.length === 0
+    ? `<p class="panel-desc">${escapeHtml(t('ach.historyNoLogs'))}</p>`
+    : `
+      <div class="log-list">
+        ${history.entries
+          .map((e) => {
+            const amount = isInk
+              ? `${e.delta > 0 ? '-' : '+'}${formatMl(Math.abs(e.delta))} ml`
+              : `${e.delta > 0 ? '-' : '+'}${Math.abs(e.delta)} ${t('papers.unitSheet')}`;
+            const detail = isInk && e.meta?.pen
+              ? `${formatDate(e.timestamp)} · ${e.meta.pen}`
+              : formatDate(e.timestamp);
+            return `
+              <div class="log-item">
+                <div class="log-main">
+                  <div class="log-line">${escapeHtml(detail)}</div>
+                </div>
+                <span class="log-amount">${escapeHtml(amount)}</span>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+
+  openModalShell(`
+    <div class="modal-header">
+      <h2 class="modal-title" id="modal-title">${escapeHtml(t('ach.historyTitle'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
+    </div>
+    <div class="modal-body">
+      <div class="compare-pair">
+        ${headerVisual}
+        <div class="compare-info">
+          <div class="compare-ink-name">${escapeHtml(displayName)}</div>
+          <div class="compare-ink-meta">${escapeHtml(summaryLine)}</div>
+          <div class="compare-ink-meta">${escapeHtml(t('ach.archivedOn', { date: formatDate(archivedItem.archivedAt) }))}</div>
+        </div>
+      </div>
+      ${entriesHtml}
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('common.close'))}</button>
+    </div>
+  `);
+}
+
+/* ---------- 8. Minimalist Confirm Dialog ---------- */
 
 export function openConfirmModal({ title, message, confirmLabel = t('common.confirm'), danger = false, onConfirm }) {
   openModalShell(`

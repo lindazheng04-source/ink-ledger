@@ -1,13 +1,17 @@
-// Inventory View: Ink Stock, Quick Color-Family Filtering, Linked Pens, and Inking Actions
+// Inventory View: Ink Stock, Quick Color-Family Filtering, Anti-Misclick Archive, & Weekly Digest Banner
 import { COLOR_FAMILIES, ICONS } from '../constants.js';
 import { getFamilyLabel, t } from '../i18n.js';
 import {
+  acknowledgeDigest,
+  archiveFinishedInk,
   deleteInk,
   formatMl,
   formatPenDisplayName,
+  getConsumptionDigest,
   getInventoryStats,
   getPensUsingInk,
   getState,
+  isDigestAcknowledged,
   loadSampleDataset,
   uninkAllPensForInk
 } from '../store.js';
@@ -22,6 +26,8 @@ const viewState = {
 export function renderInventoryView(container) {
   const { inks } = getState();
   const stats = getInventoryStats();
+  const digest7 = getConsumptionDigest(7);
+  const showDigestBanner = digest7.hasActivity && !isDigestAcknowledged(7);
 
   const familyCounts = {};
   for (const ink of inks) {
@@ -101,10 +107,31 @@ export function renderInventoryView(container) {
     listHtml = `<div class="card-list">${filtered.map(renderInkCard).join('')}</div>`;
   }
 
+  const digestBannerHtml = showDigestBanner
+    ? `
+      <div class="digest-banner" role="region" aria-label="${escapeHtml(t('ach.digestTitle'))}">
+        <p class="digest-banner-text">
+          ${escapeHtml(t('ach.congratsActive', { days: 7, ml: formatMl(digest7.inkMl), sheets: digest7.paperSheets }))}
+        </p>
+        <div class="digest-banner-actions">
+          <button type="button" class="btn btn-xs btn-secondary" data-action="goto-achievements">
+            ${ICONS.medal}
+            <span>${escapeHtml(t('ach.bannerCta'))}</span>
+          </button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="ack-week-banner">
+            ${escapeHtml(t('ach.markReviewedWeek'))}
+          </button>
+        </div>
+      </div>
+    `
+    : '';
+
   const unitBottle = t('inv.unitBottle');
   const unitColor = t('inv.unitColor');
 
   container.innerHTML = `
+    ${digestBannerHtml}
+
     <div class="summary-strip" aria-label="${escapeHtml(t('nav.inventory'))}">
       <div class="summary-cell">
         <span class="summary-label">${escapeHtml(t('inv.statBottles'))}</span>
@@ -149,6 +176,7 @@ function renderInkCard(ink) {
   const remainingMl = Number.isFinite(Number(ink.remainingMl))
     ? ink.remainingMl
     : (ink.capacityMl * ink.remainingPct) / 100;
+  const isFinished = remainingMl <= 0;
 
   const linkedPensHtml = pensUsing.length
     ? `
@@ -168,7 +196,7 @@ function renderInkCard(ink) {
     : '';
 
   return `
-    <article class="ink-card" data-ink-id="${escapeHtml(ink.id)}">
+    <article class="ink-card ${isFinished ? 'is-depleted' : ''}" data-ink-id="${escapeHtml(ink.id)}">
       <div class="swatch-block">
         <div class="swatch-chip" style="background-color:${escapeHtml(ink.hex)};" title="${escapeHtml(ink.hex)}"></div>
         <span class="swatch-hex">${escapeHtml(ink.hex)}</span>
@@ -185,6 +213,11 @@ function renderInkCard(ink) {
             ${
               isCurrentlyInked
                 ? `<span class="tag tag-inked">${ICONS.nib}<span>${escapeHtml(t('inv.badgeInked'))}</span></span>`
+                : ''
+            }
+            ${
+              isFinished
+                ? `<span class="tag tag-finished">${escapeHtml(t('inv.badgeFinished'))}</span>`
                 : ''
             }
           </div>
@@ -205,10 +238,21 @@ function renderInkCard(ink) {
         ${ink.note ? `<p class="ink-note">${escapeHtml(ink.note)}</p>` : ''}
 
         <div class="ink-actions">
-          <button type="button" class="btn btn-xs btn-secondary" data-action="record-inking" data-id="${escapeHtml(ink.id)}">
-            ${ICONS.drop}
-            <span>${escapeHtml(t('inv.actionInking'))}</span>
-          </button>
+          ${
+            isFinished
+              ? `
+                <button type="button" class="btn btn-xs btn-archive-done" data-action="archive-ink" data-id="${escapeHtml(ink.id)}">
+                  ${ICONS.medal}
+                  <span>${escapeHtml(t('inv.actionArchive'))}</span>
+                </button>
+              `
+              : `
+                <button type="button" class="btn btn-xs btn-secondary" data-action="record-inking" data-id="${escapeHtml(ink.id)}">
+                  ${ICONS.drop}
+                  <span>${escapeHtml(t('inv.actionInking'))}</span>
+                </button>
+              `
+          }
           ${
             isCurrentlyInked
               ? `<button type="button" class="btn btn-xs btn-ghost" data-action="clear-inked" data-id="${escapeHtml(ink.id)}">${escapeHtml(t('inv.actionClearInked'))}</button>`
@@ -224,6 +268,20 @@ function renderInkCard(ink) {
 }
 
 function bindInventoryEvents(container) {
+  const gotoAch = container.querySelector('[data-action="goto-achievements"]');
+  if (gotoAch) {
+    gotoAch.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('ink-ledger:switch-tab', { detail: 'achievements' }));
+    });
+  }
+
+  const ackBanner = container.querySelector('[data-action="ack-week-banner"]');
+  if (ackBanner) {
+    ackBanner.addEventListener('click', () => {
+      acknowledgeDigest(7);
+    });
+  }
+
   const searchInput = container.querySelector('#inventory-search');
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
@@ -270,6 +328,23 @@ function bindInventoryEvents(container) {
   container.querySelectorAll('[data-action="record-inking"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       openInkingModal({ inkId: btn.dataset.id });
+    });
+  });
+
+  container.querySelectorAll('[data-action="archive-ink"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ink = getState().inks.find((i) => i.id === btn.dataset.id);
+      if (!ink) return;
+      openConfirmModal({
+        title: t('inv.confirmArchiveTitle'),
+        message: t('inv.confirmArchiveMsg', { brand: ink.brand, name: ink.name }),
+        confirmLabel: t('inv.confirmArchiveBtn'),
+        danger: false,
+        onConfirm: () => {
+          archiveFinishedInk(ink.id);
+          showToast(t('inv.toastArchived', { name: ink.name }));
+        }
+      });
     });
   });
 

@@ -1,4 +1,4 @@
-// Main Application Controller: 5-Tab Switching, Trilingual Switcher, Icon Mounting, and Store Subscription
+// Main Application Controller: 6-Tab Switching, Trilingual Switcher, Icon Mounting, and Store Subscription
 import { ICONS } from './constants.js';
 import { getLanguage, setLanguage, subscribeLanguage, t } from './i18n.js';
 import { getState, subscribe } from './store.js';
@@ -6,6 +6,7 @@ import { renderInventoryView } from './ui/inventoryView.js';
 import { renderPensView } from './ui/pensView.js';
 import { renderPapersView } from './ui/papersView.js';
 import { renderWishlistView } from './ui/wishlistView.js';
+import { renderAchievementsView } from './ui/achievementsView.js';
 import { renderDataView } from './ui/dataView.js';
 import {
   openInkModal,
@@ -21,6 +22,7 @@ const views = {
   pens: document.getElementById('view-pens'),
   papers: document.getElementById('view-papers'),
   wishlist: document.getElementById('view-wishlist'),
+  achievements: document.getElementById('view-achievements'),
   data: document.getElementById('view-data')
 };
 
@@ -81,15 +83,17 @@ function updateHeaderAction() {
 }
 
 function updateTabCounts() {
-  const { inks = [], pens = [], papers = [], wishlist = [] } = getState();
+  const { inks = [], pens = [], papers = [], wishlist = [], archivedItems = [] } = getState();
   const invCount = document.getElementById('top-count-inventory');
   const penCount = document.getElementById('top-count-pens');
   const paperCount = document.getElementById('top-count-papers');
   const wishCount = document.getElementById('top-count-wishlist');
+  const achCount = document.getElementById('top-count-achievements');
   if (invCount) invCount.textContent = String(inks.length);
   if (penCount) penCount.textContent = String(pens.length);
   if (paperCount) paperCount.textContent = String(papers.length);
   if (wishCount) wishCount.textContent = String(wishlist.length);
+  if (achCount) achCount.textContent = String(archivedItems.length);
 }
 
 function renderActiveView() {
@@ -104,6 +108,8 @@ function renderActiveView() {
     renderPapersView(views.papers);
   } else if (activeTab === 'wishlist') {
     renderWishlistView(views.wishlist);
+  } else if (activeTab === 'achievements') {
+    renderAchievementsView(views.achievements);
   } else if (activeTab === 'data') {
     renderDataView(views.data);
   }
@@ -133,6 +139,10 @@ function init() {
 
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  window.addEventListener('ink-ledger:switch-tab', (e) => {
+    if (typeof e.detail === 'string') switchTab(e.detail);
   });
 
   document.querySelectorAll('[data-lang]').forEach((btn) => {

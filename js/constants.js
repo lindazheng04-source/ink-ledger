@@ -1,7 +1,7 @@
-// Constants, Color Families, Paper Categories, 2D Monochrome Silhouettes, and Sample Data
+// Constants, Color Families, Paper Sizes/Layouts/Types, 2D Monochrome Silhouettes, and Sample Data
 
 export const STORAGE_KEY = 'ink_ledger_v1';
-export const BACKUP_VERSION = 3;
+export const BACKUP_VERSION = 4;
 export const COOLDOWN_DAYS = 30;
 export const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
@@ -16,6 +16,7 @@ export const COLOR_FAMILIES = [
   { id: 'black',      dot: '#343330' }
 ];
 
+export const PAPER_SIZES = ['A4', 'A5', 'A6', 'A7', 'B5', 'B6', 'postcard', 'custom'];
 export const PAPER_LAYOUTS = ['lined', 'grid', 'blank', 'patterned'];
 export const PAPER_TYPES = ['daily', 'specialty'];
 
@@ -48,6 +49,13 @@ export const ICONS = {
     <path d="M7.5 21v-4.2L12 12l4.5 4.8V21"/>
   </svg>`,
 
+  // Flat 2D silhouette of a ribbon seal / milestone stamp (Achievements tab)
+  medal: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+    <circle cx="12" cy="9.5" r="5.5"/>
+    <path d="M9.5 14.5L8 21l4-2.2L16 21l-1.5-6.5"/>
+    <path d="M9.8 9.5l1.5 1.5 3-3"/>
+  </svg>`,
+
   // Flat 2D silhouette of an archive box (JSON data backup)
   archive: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
     <path d="M3.5 4.5h17v4h-17z"/>
@@ -55,9 +63,22 @@ export const ICONS = {
     <path d="M9.5 13h5"/>
   </svg>`,
 
-  // Flat 2D silhouette of an ink drop (for filling / deduction)
+  // Flat 2D silhouette of an ink drop
   drop: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path d="M12 3.2C9.1 7.3 6.5 10.6 6.5 14a5.5 5.5 0 0 0 11 0c0-3.4-2.6-6.7-5.5-10.8z"/>
+  </svg>`,
+
+  // Flat 2D silhouette of a seal stamp (for milestone badges)
+  seal: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true">
+    <rect x="4" y="4" width="16" height="16"/>
+    <path d="M8.5 12.2l2.3 2.3 4.8-5"/>
+  </svg>`,
+
+  // Flat 2D silhouette of calendar / monthly rhythm
+  calendar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true">
+    <rect x="3.5" y="5" width="17" height="15"/>
+    <path d="M3.5 9.5h17M8 3v3.5M16 3v3.5"/>
+    <path d="M8 14h2.5M13.5 14H16"/>
   </svg>`,
 
   plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">
@@ -215,7 +236,9 @@ export function createSampleData() {
     papers: [
       {
         id: 'sample-paper-1',
-        name: '橫線拍紙本 A5',
+        name: '橫線拍紙本',
+        size: 'A5',
+        customSize: '',
         layout: 'lined',
         paperType: 'daily',
         totalSheets: 50,
@@ -226,6 +249,8 @@ export function createSampleData() {
       {
         id: 'sample-paper-2',
         name: '5mm 方格筆記本',
+        size: 'B6',
+        customSize: '',
         layout: 'grid',
         paperType: 'daily',
         totalSheets: 80,
@@ -236,6 +261,8 @@ export function createSampleData() {
       {
         id: 'sample-paper-3',
         name: '巴川紙便簽本',
+        size: 'postcard',
+        customSize: '',
         layout: 'blank',
         paperType: 'specialty',
         totalSheets: 50,
@@ -266,6 +293,86 @@ export function createSampleData() {
         cooldownEndsAt: now - 2 * day
       }
     ],
+    consumptionLogs: [
+      {
+        id: 'sample-clog-1',
+        timestamp: new Date(now - 1 * day).toISOString(),
+        category: 'paper',
+        itemId: 'sample-paper-1',
+        itemName: '橫線拍紙本',
+        delta: 3,
+        meta: { size: 'A5', customSize: '', layout: 'lined', paperType: 'daily' }
+      },
+      {
+        id: 'sample-clog-2',
+        timestamp: new Date(now - 2 * day).toISOString(),
+        category: 'ink',
+        itemId: 'sample-ink-1',
+        itemName: 'Pilot 色彩雫 · 月夜 Tsuki-yo',
+        delta: 1.5,
+        meta: { pen: 'Pilot Custom 823 琥珀 (M)', hex: '#22495A', family: 'blue-black' }
+      },
+      {
+        id: 'sample-clog-3',
+        timestamp: new Date(now - 4 * day).toISOString(),
+        category: 'paper',
+        itemId: 'sample-paper-3',
+        itemName: '巴川紙便簽本',
+        delta: 2,
+        meta: { size: 'postcard', customSize: '', layout: 'blank', paperType: 'specialty' }
+      },
+      {
+        id: 'sample-clog-4',
+        timestamp: new Date(now - 5 * day).toISOString(),
+        category: 'ink',
+        itemId: 'sample-ink-3',
+        itemName: 'J. Herbin · 長春藤綠 Lierre Sauvage',
+        delta: 0.6,
+        meta: { pen: 'Sailor Pro Gear Slim 四季織 (MF)', hex: '#315C41', family: 'green' }
+      },
+      {
+        id: 'sample-clog-5',
+        timestamp: new Date(now - 14 * day).toISOString(),
+        category: 'ink',
+        itemId: 'sample-arch-ink-1',
+        itemName: 'Sailor 寫樂 · 極黑 Kiwaguro',
+        delta: 1.5,
+        meta: { pen: 'Pilot Custom 823 琥珀 (M)', hex: '#232528', family: 'black' }
+      },
+      {
+        id: 'sample-clog-6',
+        timestamp: new Date(now - 18 * day).toISOString(),
+        category: 'paper',
+        itemId: 'sample-arch-paper-1',
+        itemName: 'MD Paper 空白便簽本',
+        delta: 5,
+        meta: { size: 'A6', customSize: '', layout: 'blank', paperType: 'daily' }
+      }
+    ],
+    archivedItems: [
+      {
+        id: 'sample-arch-ink-1',
+        category: 'ink',
+        brand: 'Sailor 寫樂',
+        name: '極黑 Kiwaguro',
+        family: 'black',
+        hex: '#232528',
+        capacityMl: 50,
+        archivedAt: new Date(now - 12 * day).toISOString()
+      },
+      {
+        id: 'sample-arch-paper-1',
+        category: 'paper',
+        name: 'MD Paper 空白便簽本',
+        size: 'A6',
+        customSize: '',
+        layout: 'blank',
+        paperType: 'daily',
+        totalSheets: 50,
+        archivedAt: new Date(now - 16 * day).toISOString()
+      }
+    ],
+    digestAck: {},
     stats: {
       extinguishedCount: 3
     }

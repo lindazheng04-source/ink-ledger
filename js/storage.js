@@ -1,8 +1,9 @@
-// Pure Storage & JSON Backup Serialization / Validation Module (Zero DOM dependencies)
+// Pure Storage & JSON Backup Serialization / Validation Module (Backwards-compatible with v1-v4)
 import {
   STORAGE_KEY,
   BACKUP_VERSION,
   COLOR_FAMILIES,
+  PAPER_SIZES,
   PAPER_LAYOUTS,
   PAPER_TYPES,
   COOLDOWN_MS
@@ -11,11 +12,22 @@ import { normalizeHex } from './colorExtractor.js';
 import { t } from './i18n.js';
 
 const VALID_FAMILIES = new Set(COLOR_FAMILIES.map((f) => f.id));
+const VALID_PAPER_SIZES = new Set(PAPER_SIZES);
 const VALID_PAPER_LAYOUTS = new Set(PAPER_LAYOUTS);
 const VALID_PAPER_TYPES = new Set(PAPER_TYPES);
 
 function round2(n) {
   return Math.round(n * 100) / 100;
+}
+
+function toIsoTimestamp(val) {
+  if (typeof val === 'string' && !Number.isNaN(Date.parse(val))) {
+    return new Date(val).toISOString();
+  }
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return new Date(val).toISOString();
+  }
+  return new Date().toISOString();
 }
 
 export function createEmptyState() {
@@ -25,6 +37,9 @@ export function createEmptyState() {
     inkingLogs: [],
     papers: [],
     wishlist: [],
+    consumptionLogs: [],
+    archivedItems: [],
+    digestAck: {},
     stats: {
       extinguishedCount: 0
     },
@@ -135,10 +150,15 @@ function sanitizePaper(raw) {
     ? Math.max(0, Math.min(totalSheets, remNum))
     : totalSheets;
 
+  const size = VALID_PAPER_SIZES.has(raw.size) ? raw.size : 'custom';
+  const customSize = typeof raw.customSize === 'string' ? raw.customSize.trim().slice(0, 40) : '';
+
   const now = Date.now();
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('paper'),
     name: name.slice(0, 120),
+    size,
+    customSize,
     layout: VALID_PAPER_LAYOUTS.has(raw.layout) ? raw.layout : 'blank',
     paperType: VALID_PAPER_TYPES.has(raw.paperType) ? raw.paperType : 'daily',
     totalSheets,
@@ -171,6 +191,73 @@ function sanitizeWishlistItem(raw) {
   };
 }
 
+function sanitizeConsumptionLog(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const category = raw.category === 'ink' || raw.category === 'paper' ? raw.category : null;
+  if (!category) return null;
+
+  const deltaNum = Number(raw.delta);
+  if (!Number.isFinite(deltaNum) || deltaNum === 0) return null;
+
+  const meta = raw.meta && typeof raw.meta === 'object' ? { ...raw.meta } : {};
+  if (meta.hex) meta.hex = normalizeHex(meta.hex) || '#2F3E4E';
+
+  return {
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('clog'),
+    timestamp: toIsoTimestamp(raw.timestamp),
+    category,
+    itemId: typeof raw.itemId === 'string' ? raw.itemId : '',
+    itemName: String(raw.itemName || '').trim().slice(0, 140) || (category === 'ink' ? t('common.unnamedInk') : t('common.unnamedPaper')),
+    delta: category === 'ink' ? round2(deltaNum) : Math.round(deltaNum),
+    meta
+  };
+}
+
+function sanitizeArchivedItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const category = raw.category === 'ink' || raw.category === 'paper' ? raw.category : null;
+  if (!category) return null;
+
+  if (category === 'ink') {
+    const name = String(raw.name || '').trim();
+    if (!name) return null;
+    const cap = Number(raw.capacityMl);
+    return {
+      id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('arch-ink'),
+      category: 'ink',
+      brand: String(raw.brand || '').trim() || t('common.unlabeledBrand'),
+      name: name.slice(0, 120),
+      family: VALID_FAMILIES.has(raw.family) ? raw.family : 'black',
+      hex: normalizeHex(raw.hex) || '#2F3E4E',
+      capacityMl: Number.isFinite(cap) && cap > 0 ? round2(cap) : 30,
+      archivedAt: toIsoTimestamp(raw.archivedAt)
+    };
+  }
+
+  const name = String(raw.name || '').trim();
+  if (!name) return null;
+  const total = Math.round(Number(raw.totalSheets));
+  return {
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('arch-paper'),
+    category: 'paper',
+    name: name.slice(0, 120),
+    size: VALID_PAPER_SIZES.has(raw.size) ? raw.size : 'custom',
+    customSize: typeof raw.customSize === 'string' ? raw.customSize.trim().slice(0, 40) : '',
+    layout: VALID_PAPER_LAYOUTS.has(raw.layout) ? raw.layout : 'blank',
+    paperType: VALID_PAPER_TYPES.has(raw.paperType) ? raw.paperType : 'daily',
+    totalSheets: Number.isFinite(total) && total > 0 ? total : 50,
+    archivedAt: toIsoTimestamp(raw.archivedAt)
+  };
+}
+
+function sanitizeDigestAck(raw) {
+  if (!raw || typeof raw !== 'object') return {};
+  const out = {};
+  if (typeof raw['7d'] === 'string') out['7d'] = raw['7d'];
+  if (typeof raw['30d'] === 'string') out['30d'] = raw['30d'];
+  return out;
+}
+
 export function generateId(prefix = 'item') {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}-${crypto.randomUUID()}`;
@@ -197,6 +284,9 @@ export function saveState(state) {
     inkingLogs: (state.inkingLogs || []).slice(0, 200),
     papers: state.papers || [],
     wishlist: state.wishlist,
+    consumptionLogs: (state.consumptionLogs || []).slice(0, 1000),
+    archivedItems: state.archivedItems || [],
+    digestAck: state.digestAck || {},
     stats: {
       extinguishedCount: Math.max(0, Number(state.stats?.extinguishedCount) || 0)
     },
@@ -216,13 +306,19 @@ function normalizeStateObject(obj) {
   const inkingLogs = Array.isArray(obj.inkingLogs)
     ? obj.inkingLogs.map(sanitizeInkingLog).filter(Boolean).slice(0, 200)
     : [];
-  // Backwards compatible: older backups without papers default to []
   const papers = Array.isArray(obj.papers)
     ? obj.papers.map(sanitizePaper).filter(Boolean)
     : [];
   const wishlist = Array.isArray(obj.wishlist)
     ? obj.wishlist.map(sanitizeWishlistItem).filter(Boolean)
     : [];
+  const consumptionLogs = Array.isArray(obj.consumptionLogs)
+    ? obj.consumptionLogs.map(sanitizeConsumptionLog).filter(Boolean).slice(0, 1000)
+    : [];
+  const archivedItems = Array.isArray(obj.archivedItems)
+    ? obj.archivedItems.map(sanitizeArchivedItem).filter(Boolean)
+    : [];
+  const digestAck = sanitizeDigestAck(obj.digestAck);
   const extinguishedCount = Math.max(0, Number(obj.stats?.extinguishedCount) || 0);
   const updatedAt = Number.isFinite(Number(obj.updatedAt)) ? Number(obj.updatedAt) : null;
 
@@ -232,6 +328,9 @@ function normalizeStateObject(obj) {
     inkingLogs,
     papers,
     wishlist,
+    consumptionLogs,
+    archivedItems,
+    digestAck,
     stats: { extinguishedCount },
     updatedAt
   };
@@ -248,6 +347,9 @@ export function serializeBackup(state) {
       inkingLogs: state.inkingLogs || [],
       papers: state.papers || [],
       wishlist: state.wishlist,
+      consumptionLogs: state.consumptionLogs || [],
+      archivedItems: state.archivedItems || [],
+      digestAck: state.digestAck || {},
       stats: {
         extinguishedCount: state.stats?.extinguishedCount || 0
       }
@@ -272,13 +374,14 @@ export function parseAndValidateBackup(jsonText) {
     return { ok: false, error: t('err.invalidStructure') };
   }
 
-  // Accept either wrapped envelope { app, version, data } or raw { inks, pens, papers, wishlist }
   const source = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
   if (
     !Array.isArray(source.inks) &&
     !Array.isArray(source.wishlist) &&
     !Array.isArray(source.pens) &&
-    !Array.isArray(source.papers)
+    !Array.isArray(source.papers) &&
+    !Array.isArray(source.archivedItems) &&
+    !Array.isArray(source.consumptionLogs)
   ) {
     return { ok: false, error: t('err.noValidData') };
   }
@@ -291,7 +394,8 @@ export function parseAndValidateBackup(jsonText) {
       inkCount: normalized.inks.length,
       penCount: normalized.pens.length,
       paperCount: normalized.papers.length,
-      logCount: normalized.inkingLogs.length,
+      logCount: normalized.consumptionLogs.length,
+      archivedCount: normalized.archivedItems.length,
       wishlistCount: normalized.wishlist.length,
       extinguishedCount: normalized.stats.extinguishedCount,
       exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : null
@@ -326,26 +430,40 @@ export function mergeState(current, incoming) {
 
   const logMap = new Map((current.inkingLogs || []).map((item) => [item.id, item]));
   for (const inc of incoming.inkingLogs || []) {
-    if (!logMap.has(inc.id)) {
-      logMap.set(inc.id, inc);
-    }
+    if (!logMap.has(inc.id)) logMap.set(inc.id, inc);
   }
-  const mergedLogs = Array.from(logMap.values())
+  const mergedInkingLogs = Array.from(logMap.values())
     .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
     .slice(0, 200);
 
+  const clogMap = new Map((current.consumptionLogs || []).map((item) => [item.id, item]));
+  for (const inc of incoming.consumptionLogs || []) {
+    if (!clogMap.has(inc.id)) clogMap.set(inc.id, inc);
+  }
+  const mergedConsumptionLogs = Array.from(clogMap.values())
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
+    .slice(0, 1000);
+
+  const archMap = new Map((current.archivedItems || []).map((item) => [item.id, item]));
+  for (const inc of incoming.archivedItems || []) {
+    if (!archMap.has(inc.id)) archMap.set(inc.id, inc);
+  }
+  const mergedArchived = Array.from(archMap.values())
+    .sort((a, b) => Date.parse(b.archivedAt) - Date.parse(a.archivedAt));
+
   const wishMap = new Map(current.wishlist.map((item) => [item.id, item]));
   for (const inc of incoming.wishlist) {
-    if (!wishMap.has(inc.id)) {
-      wishMap.set(inc.id, inc);
-    }
+    if (!wishMap.has(inc.id)) wishMap.set(inc.id, inc);
   }
 
   return {
     inks: Array.from(inkMap.values()),
     pens: Array.from(penMap.values()),
     papers: Array.from(paperMap.values()),
-    inkingLogs: mergedLogs,
+    inkingLogs: mergedInkingLogs,
+    consumptionLogs: mergedConsumptionLogs,
+    archivedItems: mergedArchived,
+    digestAck: { ...(current.digestAck || {}), ...(incoming.digestAck || {}) },
     wishlist: Array.from(wishMap.values()),
     stats: {
       extinguishedCount: Math.max(

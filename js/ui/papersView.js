@@ -1,8 +1,14 @@
-// Papers View: Minimalist Whole-Pad Tracker with Layout/Paper-Type Filters & One-Tap -1 Sheet
-import { ICONS, PAPER_LAYOUTS, PAPER_TYPES } from '../constants.js';
-import { getPaperLayoutLabel, getPaperTypeLabel, t } from '../i18n.js';
+// Papers View: Minimalist Whole-Pad Tracker with Size/Layout/Type Filters, -1/+1, & Anti-Misclick Archive
+import { ICONS, PAPER_LAYOUTS, PAPER_SIZES, PAPER_TYPES } from '../constants.js';
+import {
+  getPaperLayoutLabel,
+  getPaperSizeLabel,
+  getPaperTypeLabel,
+  t
+} from '../i18n.js';
 import {
   adjustPaperSheets,
+  archiveFinishedPaper,
   deletePaper,
   getState
 } from '../store.js';
@@ -10,14 +16,18 @@ import { openConfirmModal, openPaperModal } from './inkModal.js';
 import { escapeHtml, showToast } from './toast.js';
 
 const viewState = {
-  layoutFilter: 'all', // 'all' | 'lined' | 'grid' | 'blank' | 'patterned'
-  typeFilter: 'all'    // 'all' | 'daily' | 'specialty'
+  sizeFilter: 'all',   // 'all' | PAPER_SIZES
+  layoutFilter: 'all', // 'all' | PAPER_LAYOUTS
+  typeFilter: 'all'    // 'all' | PAPER_TYPES
 };
 
 export function renderPapersView(container) {
   const { papers = [] } = getState();
 
   const filtered = papers.filter((paper) => {
+    if (viewState.sizeFilter !== 'all' && paper.size !== viewState.sizeFilter) {
+      return false;
+    }
     if (viewState.layoutFilter !== 'all' && paper.layout !== viewState.layoutFilter) {
       return false;
     }
@@ -27,7 +37,7 @@ export function renderPapersView(container) {
     return true;
   });
 
-  // Sort active pads first, finished pads at bottom
+  // Active pads first; depleted pads remain visible below until user explicitly archives them
   const sorted = [...filtered].sort((a, b) => {
     const aDone = a.remainingSheets === 0 ? 1 : 0;
     const bDone = b.remainingSheets === 0 ? 1 : 0;
@@ -37,6 +47,17 @@ export function renderPapersView(container) {
 
   const filteredRemainingTotal = filtered.reduce((sum, p) => sum + (p.remainingSheets || 0), 0);
   const filteredSpecialtyCount = filtered.filter((p) => p.paperType === 'specialty').length;
+
+  const sizePillsHtml = [
+    `<button type="button" class="pill ${viewState.sizeFilter === 'all' ? 'is-active' : ''}" data-paper-size="all">
+      <span>${escapeHtml(t('common.all'))}</span>
+    </button>`,
+    ...PAPER_SIZES.map((sz) => `
+      <button type="button" class="pill ${viewState.sizeFilter === sz ? 'is-active' : ''}" data-paper-size="${sz}">
+        <span>${escapeHtml(getPaperSizeLabel(sz, '', true))}</span>
+      </button>
+    `)
+  ].join('');
 
   const layoutPillsHtml = [
     `<button type="button" class="pill ${viewState.layoutFilter === 'all' ? 'is-active' : ''}" data-paper-layout="all">
@@ -107,6 +128,10 @@ export function renderPapersView(container) {
     </div>
 
     <div class="filter-panel">
+      <div class="filter-group" role="group" aria-label="${escapeHtml(t('papers.filterSizeLabel'))}">
+        <span class="filter-group-label">${escapeHtml(t('papers.filterSizeLabel'))}</span>
+        ${sizePillsHtml}
+      </div>
       <div class="filter-group" role="group" aria-label="${escapeHtml(t('papers.filterLayoutLabel'))}">
         <span class="filter-group-label">${escapeHtml(t('papers.filterLayoutLabel'))}</span>
         ${layoutPillsHtml}
@@ -131,6 +156,8 @@ function renderPaperCard(paper) {
     : 0;
 
   const isSpecialty = paper.paperType === 'specialty';
+  const sizeLabel = getPaperSizeLabel(paper.size, paper.customSize, true);
+  const layoutLabel = getPaperLayoutLabel(paper.layout);
   const fillBarColor = isFinished
     ? 'var(--border-strong)'
     : isSpecialty
@@ -144,7 +171,7 @@ function renderPaperCard(paper) {
           <h2 class="ink-name">${escapeHtml(paper.name)}</h2>
         </div>
         <div class="ink-badges">
-          <span class="tag">${escapeHtml(getPaperLayoutLabel(paper.layout))}</span>
+          <span class="tag">${escapeHtml(sizeLabel)} · ${escapeHtml(layoutLabel)}</span>
           <span class="tag ${isSpecialty ? 'tag-specialty' : ''}">
             ${escapeHtml(getPaperTypeLabel(paper.paperType))}
           </span>
@@ -182,6 +209,16 @@ function renderPaperCard(paper) {
         >
           ${escapeHtml(t('papers.btnPlusOne'))}
         </button>
+        ${
+          isFinished
+            ? `
+              <button type="button" class="btn btn-xs btn-archive-done" data-action="archive-paper" data-id="${escapeHtml(paper.id)}">
+                ${ICONS.medal}
+                <span>${escapeHtml(t('papers.actionArchive'))}</span>
+              </button>
+            `
+            : ''
+        }
         <span class="ink-actions-spacer"></span>
         <button type="button" class="btn btn-xs btn-ghost" data-action="edit-paper" data-id="${escapeHtml(paper.id)}">
           ${escapeHtml(t('common.edit'))}
@@ -195,6 +232,13 @@ function renderPaperCard(paper) {
 }
 
 function bindPaperEvents(container) {
+  container.querySelectorAll('[data-paper-size]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      viewState.sizeFilter = btn.dataset.paperSize;
+      renderPapersView(container);
+    });
+  });
+
   container.querySelectorAll('[data-paper-layout]').forEach((btn) => {
     btn.addEventListener('click', () => {
       viewState.layoutFilter = btn.dataset.paperLayout;
@@ -217,6 +261,7 @@ function bindPaperEvents(container) {
   const resetBtn = container.querySelector('[data-action="reset-paper-filters"]');
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
+      viewState.sizeFilter = 'all';
       viewState.layoutFilter = 'all';
       viewState.typeFilter = 'all';
       renderPapersView(container);
@@ -235,6 +280,23 @@ function bindPaperEvents(container) {
   container.querySelectorAll('[data-action="paper-plus"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       adjustPaperSheets(btn.dataset.id, 1);
+    });
+  });
+
+  container.querySelectorAll('[data-action="archive-paper"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const paper = (getState().papers || []).find((p) => p.id === btn.dataset.id);
+      if (!paper) return;
+      openConfirmModal({
+        title: t('papers.confirmArchiveTitle'),
+        message: t('papers.confirmArchiveMsg', { name: paper.name }),
+        confirmLabel: t('papers.confirmArchiveBtn'),
+        danger: false,
+        onConfirm: () => {
+          archiveFinishedPaper(paper.id);
+          showToast(t('papers.toastArchived', { name: paper.name }));
+        }
+      });
     });
   });
 

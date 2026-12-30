@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>墨跡帳 · 墨水、鋼筆與紙本管理</title>
-  <meta name="description" content="極簡純前端鋼筆墨水、鋼筆上墨、紙本與暫緩清單管理工具">
+  <meta name="description" content="極簡純前端鋼筆墨水、鋼筆上墨、紙本、暫緩與成就封存管理工具">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23F7F4EE'/%3E%3Cpath d='M16 4L9 19l4.2 3.5V27h5.6v-4.5L23 19 16 4zm0 5.2v6.6m0 0a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z' fill='none' stroke='%232C2A27' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -43,11 +43,11 @@
         </div>
       </div>
 
-      <!-- Desktop Top Tabs (5 Tabs) -->
+      <!-- Desktop Top Tabs (6 Short-Label Tabs) -->
       <nav class="top-nav" aria-label="主要分頁">
         <button type="button" class="nav-tab is-active" data-tab="inventory">
           <span class="nav-icon" data-icon="bottle" aria-hidden="true"></span>
-          <span class="nav-label" data-i18n="nav.inventory">墨水庫</span>
+          <span class="nav-label" data-i18n="nav.inventory">墨水</span>
           <span class="nav-count" id="top-count-inventory">0</span>
         </button>
         <button type="button" class="nav-tab" data-tab="pens">
@@ -62,30 +62,36 @@
         </button>
         <button type="button" class="nav-tab" data-tab="wishlist">
           <span class="nav-icon" data-icon="hourglass" aria-hidden="true"></span>
-          <span class="nav-label" data-i18n="nav.wishlist">暫緩清單</span>
+          <span class="nav-label" data-i18n="nav.wishlist">暫緩</span>
           <span class="nav-count" id="top-count-wishlist">0</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="achievements">
+          <span class="nav-icon" data-icon="medal" aria-hidden="true"></span>
+          <span class="nav-label" data-i18n="nav.achievements">成就</span>
+          <span class="nav-count" id="top-count-achievements">0</span>
         </button>
         <button type="button" class="nav-tab" data-tab="data">
           <span class="nav-icon" data-icon="archive" aria-hidden="true"></span>
-          <span class="nav-label" data-i18n="nav.data">資料備份</span>
+          <span class="nav-label" data-i18n="nav.data">備份</span>
         </button>
       </nav>
     </header>
 
     <!-- Main View Container -->
     <main class="app-main" id="app-main" tabindex="-1">
-      <section id="view-inventory" class="view-section is-active" aria-label="墨水庫"></section>
+      <section id="view-inventory" class="view-section is-active" aria-label="墨水"></section>
       <section id="view-pens" class="view-section" aria-label="鋼筆" hidden></section>
       <section id="view-papers" class="view-section" aria-label="紙本" hidden></section>
-      <section id="view-wishlist" class="view-section" aria-label="暫緩清單" hidden></section>
-      <section id="view-data" class="view-section" aria-label="資料備份" hidden></section>
+      <section id="view-wishlist" class="view-section" aria-label="暫緩" hidden></section>
+      <section id="view-achievements" class="view-section" aria-label="成就" hidden></section>
+      <section id="view-data" class="view-section" aria-label="備份" hidden></section>
     </main>
 
-    <!-- Mobile Bottom Tab Bar (5 Tabs) -->
+    <!-- Mobile Bottom Tab Bar (6 Short-Label Tabs) -->
     <nav class="bottom-nav" aria-label="行動裝置分頁切換">
       <button type="button" class="bottom-tab is-active" data-tab="inventory">
         <span class="nav-icon" data-icon="bottle" aria-hidden="true"></span>
-        <span class="nav-label" data-i18n="nav.inventory">墨水庫</span>
+        <span class="nav-label" data-i18n="nav.inventory">墨水</span>
       </button>
       <button type="button" class="bottom-tab" data-tab="pens">
         <span class="nav-icon" data-icon="nib" aria-hidden="true"></span>
@@ -97,11 +103,15 @@
       </button>
       <button type="button" class="bottom-tab" data-tab="wishlist">
         <span class="nav-icon" data-icon="hourglass" aria-hidden="true"></span>
-        <span class="nav-label" data-i18n="nav.wishlist">暫緩清單</span>
+        <span class="nav-label" data-i18n="nav.wishlist">暫緩</span>
+      </button>
+      <button type="button" class="bottom-tab" data-tab="achievements">
+        <span class="nav-icon" data-icon="medal" aria-hidden="true"></span>
+        <span class="nav-label" data-i18n="nav.achievements">成就</span>
       </button>
       <button type="button" class="bottom-tab" data-tab="data">
         <span class="nav-icon" data-icon="archive" aria-hidden="true"></span>
-        <span class="nav-label" data-i18n="nav.data">資料備份</span>
+        <span class="nav-label" data-i18n="nav.data">備份</span>
       </button>
     </nav>
   </div>

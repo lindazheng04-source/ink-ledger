@@ -1,4 +1,4 @@
-// Data Management View: JSON Export / Import Backup (including Papers), Sample Dataset, and Reset
+// Data Management View: JSON Export / Import Backup (incl. Paper Sizes, Usage Logs, & Archives)
 import { ICONS } from '../constants.js';
 import { t } from '../i18n.js';
 import { parseAndValidateBackup } from '../storage.js';
@@ -29,6 +29,7 @@ export function renderDataView(container) {
   const invStats = getInventoryStats();
   const penStats = getPenStats();
   const paperCount = (state.papers || []).length;
+  const archivedCount = (state.archivedItems || []).length;
 
   const importPreviewHtml = pendingImport
     ? `
@@ -40,7 +41,9 @@ export function renderDataView(container) {
               inks: pendingImport.summary.inkCount,
               pens: pendingImport.summary.penCount,
               papers: pendingImport.summary.paperCount,
-              hold: pendingImport.summary.wishlistCount
+              hold: pendingImport.summary.wishlistCount,
+              archived: pendingImport.summary.archivedCount,
+              logs: pendingImport.summary.logCount
             })
           )}
           ${
@@ -79,8 +82,8 @@ export function renderDataView(container) {
         <span class="summary-value">${paperCount}</span>
       </div>
       <div class="summary-cell">
-        <span class="summary-label">${escapeHtml(t('data.statHold'))}</span>
-        <span class="summary-value">${state.wishlist.length}</span>
+        <span class="summary-label">${escapeHtml(t('data.statArchived'))}</span>
+        <span class="summary-value">${archivedCount}</span>
       </div>
     </div>
 
@@ -209,7 +212,8 @@ function bindDataEvents(container) {
         current.inks.length > 0 ||
         current.wishlist.length > 0 ||
         (current.pens || []).length > 0 ||
-        (current.papers || []).length > 0
+        (current.papers || []).length > 0 ||
+        (current.archivedItems || []).length > 0
       ) {
         openConfirmModal({
           title: t('data.confirmSampleTitle'),
