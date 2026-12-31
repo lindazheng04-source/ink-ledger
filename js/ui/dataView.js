@@ -12,7 +12,7 @@ import {
   importBackupData,
   loadSampleDataset
 } from '../store.js';
-import { openConfirmModal } from './inkModal.js';
+import { openConfirmModal, openPaperCategoriesModal } from './inkModal.js';
 import { escapeHtml, showToast } from './toast.js';
 
 let pendingImport = null;
@@ -132,6 +132,10 @@ export function renderDataView(container) {
       <h2 class="panel-title">${ICONS.archive}<span>${escapeHtml(t('data.otherTitle'))}</span></h2>
       <p class="panel-desc">${escapeHtml(t('data.otherDesc'))}</p>
       <div class="panel-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="manage-paper-cats">
+          ${ICONS.sliders}
+          <span>${escapeHtml(t('papers.manageCats'))}</span>
+        </button>
         <button type="button" class="btn btn-secondary btn-sm" data-action="load-sample-data">
           ${escapeHtml(t('data.btnLoadSample'))}
         </button>
@@ -146,6 +150,11 @@ export function renderDataView(container) {
 }
 
 function bindDataEvents(container) {
+  const manageCatsBtn = container.querySelector('[data-action="manage-paper-cats"]');
+  if (manageCatsBtn) {
+    manageCatsBtn.addEventListener('click', () => openPaperCategoriesModal('layout'));
+  }
+
   const exportBtn = container.querySelector('[data-action="export-json"]');
   if (exportBtn) {
     exportBtn.addEventListener('click', () => {

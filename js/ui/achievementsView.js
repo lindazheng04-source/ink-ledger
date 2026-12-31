@@ -30,15 +30,21 @@ function formatDateYmd(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function formatSizeBreakdownKey(sizeKey) {
+function formatSizeBreakdownKey(sizeKey, paperSizes) {
   if (sizeKey.startsWith('custom:')) {
     return sizeKey.slice('custom:'.length);
   }
-  return getPaperSizeLabel(sizeKey, '', true);
+  return getPaperSizeLabel(sizeKey, '', true, paperSizes);
 }
 
 export function renderAchievementsView(container) {
-  const { archivedItems = [], consumptionLogs = [] } = getState();
+  const {
+    archivedItems = [],
+    consumptionLogs = [],
+    paperSizes = [],
+    paperLayouts = [],
+    paperMaterials = []
+  } = getState();
   const days = viewState.periodDays;
   const digest = getConsumptionDigest(days);
   const acked = isDigestAcknowledged(days);
@@ -50,7 +56,7 @@ export function renderAchievementsView(container) {
   const sizeChipsHtml = Object.entries(digest.paperBySize)
     .map(
       ([sizeKey, count]) =>
-        `<span class="tag">${escapeHtml(formatSizeBreakdownKey(sizeKey))} · ${count} ${escapeHtml(t('papers.unitSheet'))}</span>`
+        `<span class="tag">${escapeHtml(formatSizeBreakdownKey(sizeKey, paperSizes))} · ${count} ${escapeHtml(t('papers.unitSheet'))}</span>`
     )
     .join('');
 
@@ -168,7 +174,7 @@ export function renderAchievementsView(container) {
       ${
         finishedPapers.length === 0
           ? `<p class="panel-desc">${escapeHtml(t('ach.hallEmptyPapers'))}</p>`
-          : `<div class="card-list">${finishedPapers.map(renderFinishedPaperCard).join('')}</div>`
+          : `<div class="card-list">${finishedPapers.map((item) => renderFinishedPaperCard(item, paperSizes, paperLayouts, paperMaterials)).join('')}</div>`
       }
     </section>
 
@@ -192,7 +198,7 @@ export function renderAchievementsView(container) {
       ${
         filteredLogs.length === 0
           ? `<p class="panel-desc">${escapeHtml(t('ach.logsEmpty'))}</p>`
-          : `<div class="log-list">${filteredLogs.map(renderUsageLogRow).join('')}</div>`
+          : `<div class="log-list">${filteredLogs.map((log) => renderUsageLogRow(log, paperSizes, paperMaterials)).join('')}</div>`
       }
     </section>
   `;
@@ -216,11 +222,11 @@ function renderFinishedInkCard(item) {
   `;
 }
 
-function renderFinishedPaperCard(item) {
-  const sizeLabel = getPaperSizeLabel(item.size, item.customSize, true);
-  const layoutLabel = getPaperLayoutLabel(item.layout);
-  const typeLabel = getPaperTypeLabel(item.paperType);
-  const isSpecialty = item.paperType === 'specialty';
+function renderFinishedPaperCard(item, paperSizes, paperLayouts, paperMaterials) {
+  const sizeLabel = getPaperSizeLabel(item.size, item.customSize, true, paperSizes);
+  const layoutLabel = getPaperLayoutLabel(item.layout, paperLayouts);
+  const typeLabel = getPaperTypeLabel(item.paperType, paperMaterials);
+  const isSpecialty = item.paperType !== 'daily';
 
   return `
     <button type="button" class="finished-card" data-open-history="${escapeHtml(item.id)}">
@@ -239,7 +245,7 @@ function renderFinishedPaperCard(item) {
   `;
 }
 
-function renderUsageLogRow(log) {
+function renderUsageLogRow(log, paperSizes, paperMaterials) {
   const isInk = log.category === 'ink';
   const leftIcon = isInk
     ? `<span class="log-swatch" style="background-color:${escapeHtml(log.meta?.hex || '#2F3E4E')};"></span>`
@@ -249,7 +255,7 @@ function renderUsageLogRow(log) {
   if (isInk && log.meta?.pen) {
     subMeta += ` · ${log.meta.pen}`;
   } else if (!isInk && log.meta?.size) {
-    subMeta += ` · ${getPaperSizeLabel(log.meta.size, log.meta.customSize, true)} · ${getPaperTypeLabel(log.meta.paperType)}`;
+    subMeta += ` · ${getPaperSizeLabel(log.meta.size, log.meta.customSize, true, paperSizes)} · ${getPaperTypeLabel(log.meta.paperType, paperMaterials)}`;
   }
 
   const amountStr = isInk

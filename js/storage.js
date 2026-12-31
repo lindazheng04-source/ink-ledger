@@ -1,20 +1,17 @@
-// Pure Storage & JSON Backup Serialization / Validation Module (Backwards-compatible with v1-v4)
+// Pure Storage & JSON Backup Serialization / Validation Module (Backwards-compatible with v1-v5)
 import {
   STORAGE_KEY,
   BACKUP_VERSION,
   COLOR_FAMILIES,
-  PAPER_SIZES,
-  PAPER_LAYOUTS,
-  PAPER_TYPES,
+  DEFAULT_PAPER_LAYOUTS,
+  DEFAULT_PAPER_MATERIALS,
+  DEFAULT_PAPER_SIZES,
   COOLDOWN_MS
 } from './constants.js';
 import { normalizeHex } from './colorExtractor.js';
 import { t } from './i18n.js';
 
 const VALID_FAMILIES = new Set(COLOR_FAMILIES.map((f) => f.id));
-const VALID_PAPER_SIZES = new Set(PAPER_SIZES);
-const VALID_PAPER_LAYOUTS = new Set(PAPER_LAYOUTS);
-const VALID_PAPER_TYPES = new Set(PAPER_TYPES);
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -30,12 +27,95 @@ function toIsoTimestamp(val) {
   return new Date().toISOString();
 }
 
+export function clonePaperTags(list) {
+  return list.map((item) => ({ id: item.id, name: item.name ?? null }));
+}
+
+export function sanitizePaperTagList(rawList, defaults, keepIdAtEnd = null) {
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return clonePaperTags(defaults);
+  }
+
+  const defaultIdSet = new Set(defaults.map((d) => d.id));
+  const seen = new Set();
+  const regular = [];
+  let tailEntry = null;
+
+  for (const raw of rawList) {
+    let id = '';
+    let name = null;
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim().slice(0, 30);
+      if (!trimmed) continue;
+      id = trimmed;
+      name = defaultIdSet.has(trimmed) ? null : trimmed;
+    } else if (raw && typeof raw === 'object') {
+      id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 50) : '';
+      const rawName = typeof raw.name === 'string'
+        ? raw.name.trim().slice(0, 30)
+        : (typeof raw.label === 'string' ? raw.label.trim().slice(0, 30) : '');
+      if (!id && rawName) id = rawName;
+      if (!id) continue;
+      name = rawName || (defaultIdSet.has(id) ? null : id);
+    } else {
+      continue;
+    }
+
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    const entry = { id, name };
+    if (keepIdAtEnd && id === keepIdAtEnd) {
+      tailEntry = entry;
+    } else {
+      regular.push(entry);
+    }
+  }
+
+  if (regular.length === 0 && !tailEntry) {
+    return clonePaperTags(defaults);
+  }
+
+  if (keepIdAtEnd) {
+    regular.push(tailEntry || { id: keepIdAtEnd, name: null });
+  }
+
+  return regular;
+}
+
+export function mergePaperTagLists(currentList, incomingList, keepIdAtEnd = null) {
+  const seen = new Set(currentList.map((item) => item.id));
+  const merged = currentList.map((item) => ({ id: item.id, name: item.name ?? null }));
+
+  for (const inc of incomingList || []) {
+    if (!inc || !inc.id || seen.has(inc.id)) continue;
+    const entry = { id: inc.id, name: inc.name ?? null };
+    if (keepIdAtEnd) {
+      const tailIdx = merged.findIndex((x) => x.id === keepIdAtEnd);
+      if (tailIdx !== -1) {
+        merged.splice(tailIdx, 0, entry);
+      } else {
+        merged.push(entry);
+      }
+    } else {
+      merged.push(entry);
+    }
+    seen.add(inc.id);
+  }
+
+  return merged;
+}
+
 export function createEmptyState() {
   return {
     inks: [],
     pens: [],
     inkingLogs: [],
     papers: [],
+    paperLayouts: clonePaperTags(DEFAULT_PAPER_LAYOUTS),
+    paperMaterials: clonePaperTags(DEFAULT_PAPER_MATERIALS),
+    paperSizes: clonePaperTags(DEFAULT_PAPER_SIZES),
     wishlist: [],
     consumptionLogs: [],
     archivedItems: [],
@@ -136,7 +216,12 @@ function sanitizeInkingLog(raw) {
   };
 }
 
-function sanitizePaper(raw) {
+function resolveFallbackId(list, preferred) {
+  if (preferred && list.some((item) => item.id === preferred)) return preferred;
+  return list[list.length - 1]?.id || preferred;
+}
+
+function sanitizePaper(raw, tagCtx) {
   if (!raw || typeof raw !== 'object') return null;
   const name = String(raw.name || '').trim();
   if (!name) return null;
@@ -151,8 +236,10 @@ function sanitizePaper(raw) {
     ? Math.max(0, Math.min(totalSheets, remNum))
     : totalSheets;
 
-  const size = VALID_PAPER_SIZES.has(raw.size) ? raw.size : 'custom';
+  const size = tagCtx.sizeIds.has(raw.size) ? raw.size : tagCtx.fallbackSize;
   const customSize = typeof raw.customSize === 'string' ? raw.customSize.trim().slice(0, 40) : '';
+  const layout = tagCtx.layoutIds.has(raw.layout) ? raw.layout : tagCtx.fallbackLayout;
+  const paperType = tagCtx.materialIds.has(raw.paperType) ? raw.paperType : tagCtx.fallbackMaterial;
 
   const now = Date.now();
   return {
@@ -160,8 +247,8 @@ function sanitizePaper(raw) {
     name: name.slice(0, 120),
     size,
     customSize,
-    layout: VALID_PAPER_LAYOUTS.has(raw.layout) ? raw.layout : 'blank',
-    paperType: VALID_PAPER_TYPES.has(raw.paperType) ? raw.paperType : 'daily',
+    layout,
+    paperType,
     totalSheets,
     remainingSheets,
     createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : now,
@@ -214,7 +301,7 @@ function sanitizeConsumptionLog(raw) {
   };
 }
 
-function sanitizeArchivedItem(raw) {
+function sanitizeArchivedItem(raw, tagCtx) {
   if (!raw || typeof raw !== 'object') return null;
   const category = raw.category === 'ink' || raw.category === 'paper' ? raw.category : null;
   if (!category) return null;
@@ -242,10 +329,10 @@ function sanitizeArchivedItem(raw) {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('arch-paper'),
     category: 'paper',
     name: name.slice(0, 120),
-    size: VALID_PAPER_SIZES.has(raw.size) ? raw.size : 'custom',
+    size: tagCtx.sizeIds.has(raw.size) ? raw.size : tagCtx.fallbackSize,
     customSize: typeof raw.customSize === 'string' ? raw.customSize.trim().slice(0, 40) : '',
-    layout: VALID_PAPER_LAYOUTS.has(raw.layout) ? raw.layout : 'blank',
-    paperType: VALID_PAPER_TYPES.has(raw.paperType) ? raw.paperType : 'daily',
+    layout: tagCtx.layoutIds.has(raw.layout) ? raw.layout : tagCtx.fallbackLayout,
+    paperType: tagCtx.materialIds.has(raw.paperType) ? raw.paperType : tagCtx.fallbackMaterial,
     totalSheets: Number.isFinite(total) && total > 0 ? total : 50,
     archivedAt: toIsoTimestamp(raw.archivedAt)
   };
@@ -284,6 +371,9 @@ export function saveState(state) {
     pens: state.pens || [],
     inkingLogs: (state.inkingLogs || []).slice(0, 200),
     papers: state.papers || [],
+    paperLayouts: state.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS),
+    paperMaterials: state.paperMaterials || clonePaperTags(DEFAULT_PAPER_MATERIALS),
+    paperSizes: state.paperSizes || clonePaperTags(DEFAULT_PAPER_SIZES),
     wishlist: state.wishlist,
     consumptionLogs: (state.consumptionLogs || []).slice(0, 1000),
     archivedItems: state.archivedItems || [],
@@ -302,6 +392,20 @@ export function saveState(state) {
 
 function normalizeStateObject(obj) {
   if (!obj || typeof obj !== 'object') return createEmptyState();
+
+  const paperLayouts = sanitizePaperTagList(obj.paperLayouts, DEFAULT_PAPER_LAYOUTS);
+  const paperMaterials = sanitizePaperTagList(obj.paperMaterials, DEFAULT_PAPER_MATERIALS);
+  const paperSizes = sanitizePaperTagList(obj.paperSizes, DEFAULT_PAPER_SIZES, 'custom');
+
+  const tagCtx = {
+    layoutIds: new Set(paperLayouts.map((x) => x.id)),
+    materialIds: new Set(paperMaterials.map((x) => x.id)),
+    sizeIds: new Set(paperSizes.map((x) => x.id)),
+    fallbackLayout: resolveFallbackId(paperLayouts, 'blank'),
+    fallbackMaterial: resolveFallbackId(paperMaterials, 'daily'),
+    fallbackSize: resolveFallbackId(paperSizes, 'custom')
+  };
+
   const inks = Array.isArray(obj.inks) ? obj.inks.map(sanitizeInk).filter(Boolean) : [];
   const validInkIds = new Set(inks.map((i) => i.id));
   const pens = Array.isArray(obj.pens)
@@ -311,7 +415,7 @@ function normalizeStateObject(obj) {
     ? obj.inkingLogs.map(sanitizeInkingLog).filter(Boolean).slice(0, 200)
     : [];
   const papers = Array.isArray(obj.papers)
-    ? obj.papers.map(sanitizePaper).filter(Boolean)
+    ? obj.papers.map((p) => sanitizePaper(p, tagCtx)).filter(Boolean)
     : [];
   const wishlist = Array.isArray(obj.wishlist)
     ? obj.wishlist.map(sanitizeWishlistItem).filter(Boolean)
@@ -320,7 +424,7 @@ function normalizeStateObject(obj) {
     ? obj.consumptionLogs.map(sanitizeConsumptionLog).filter(Boolean).slice(0, 1000)
     : [];
   const archivedItems = Array.isArray(obj.archivedItems)
-    ? obj.archivedItems.map(sanitizeArchivedItem).filter(Boolean)
+    ? obj.archivedItems.map((a) => sanitizeArchivedItem(a, tagCtx)).filter(Boolean)
     : [];
   const digestAck = sanitizeDigestAck(obj.digestAck);
   const lastBackupAt = typeof obj.lastBackupAt === 'string' && !Number.isNaN(Date.parse(obj.lastBackupAt))
@@ -334,6 +438,9 @@ function normalizeStateObject(obj) {
     pens,
     inkingLogs,
     papers,
+    paperLayouts,
+    paperMaterials,
+    paperSizes,
     wishlist,
     consumptionLogs,
     archivedItems,
@@ -354,6 +461,9 @@ export function serializeBackup(state) {
       pens: state.pens || [],
       inkingLogs: state.inkingLogs || [],
       papers: state.papers || [],
+      paperLayouts: state.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS),
+      paperMaterials: state.paperMaterials || clonePaperTags(DEFAULT_PAPER_MATERIALS),
+      paperSizes: state.paperSizes || clonePaperTags(DEFAULT_PAPER_SIZES),
       wishlist: state.wishlist,
       consumptionLogs: state.consumptionLogs || [],
       archivedItems: state.archivedItems || [],
@@ -386,9 +496,20 @@ export function parseAndValidateBackup(jsonText) {
   if (typeof parsed.app === 'string' && parsed.app.trim() && parsed.app.trim() !== 'ink-ledger') {
     const appNames = {
       'paper-bujo': '紙上收件匣 (paper-bujo)',
-      'reading-bookmark': '斷點書籤 (reading-bookmark)'
+      'reading-bookmark': '斷點書籤 (reading-bookmark)',
+      'vanity-box': '梳妝與私物盒 (vanity-box)'
     };
     const label = appNames[parsed.app.trim()] || parsed.app.trim();
+    return { ok: false, error: t('err.wrongApp', { app: label }) };
+  }
+
+  if (typeof parsed._app === 'string' && parsed._app.trim() && parsed._app.trim() !== 'ink-ledger') {
+    const appNames = {
+      'vanity-box': '梳妝與私物盒 (vanity-box)',
+      'paper-bujo': '紙上收件匣 (paper-bujo)',
+      'reading-bookmark': '斷點書籤 (reading-bookmark)'
+    };
+    const label = appNames[parsed._app.trim()] || parsed._app.trim();
     return { ok: false, error: t('err.wrongApp', { app: label }) };
   }
 
@@ -446,6 +567,20 @@ export function mergeState(current, incoming) {
     }
   }
 
+  const mergedLayouts = mergePaperTagLists(
+    current.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS),
+    incoming.paperLayouts
+  );
+  const mergedMaterials = mergePaperTagLists(
+    current.paperMaterials || clonePaperTags(DEFAULT_PAPER_MATERIALS),
+    incoming.paperMaterials
+  );
+  const mergedSizes = mergePaperTagLists(
+    current.paperSizes || clonePaperTags(DEFAULT_PAPER_SIZES),
+    incoming.paperSizes,
+    'custom'
+  );
+
   const logMap = new Map((current.inkingLogs || []).map((item) => [item.id, item]));
   for (const inc of incoming.inkingLogs || []) {
     if (!logMap.has(inc.id)) logMap.set(inc.id, inc);
@@ -484,6 +619,9 @@ export function mergeState(current, incoming) {
     inks: Array.from(inkMap.values()),
     pens: Array.from(penMap.values()),
     papers: Array.from(paperMap.values()),
+    paperLayouts: mergedLayouts,
+    paperMaterials: mergedMaterials,
+    paperSizes: mergedSizes,
     inkingLogs: mergedInkingLogs,
     consumptionLogs: mergedConsumptionLogs,
     archivedItems: mergedArchived,

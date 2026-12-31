@@ -1,5 +1,5 @@
 // Offline Service Worker for Ink Ledger
-const CACHE_NAME = 'ink-ledger-v4';
+const CACHE_NAME = 'ink-ledger-v5';
 const ASSETS = [
   './',
   './index.html',

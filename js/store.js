@@ -2,12 +2,13 @@
 import {
   COOLDOWN_DAYS,
   COOLDOWN_MS,
-  PAPER_SIZES,
-  PAPER_LAYOUTS,
-  PAPER_TYPES,
+  DEFAULT_PAPER_LAYOUTS,
+  DEFAULT_PAPER_MATERIALS,
+  DEFAULT_PAPER_SIZES,
   createSampleData
 } from './constants.js';
 import {
+  clonePaperTags,
   createEmptyState,
   generateId,
   loadState,
@@ -16,7 +17,12 @@ import {
   serializeBackup
 } from './storage.js';
 import { colorDistance, normalizeHex } from './colorExtractor.js';
-import { t } from './i18n.js';
+import {
+  getPaperLayoutLabel,
+  getPaperSizeLabel,
+  getPaperTypeLabel,
+  t
+} from './i18n.js';
 
 let state = loadState();
 const listeners = new Set();
@@ -453,7 +459,154 @@ export function getPenStats() {
   return { totalPens, inkedPens, totalFills };
 }
 
-/* ---------- Papers CRUD (with Standard Size, Anti-Misclick Archive & Usage Logging) ---------- */
+/* ---------- Custom Paper Categories (Layouts, Materials, Sizes) ---------- */
+
+const PAPER_TAG_DIM_MAP = {
+  layout: {
+    stateKey: 'paperLayouts',
+    paperField: 'layout',
+    prefix: 'playout',
+    keepAtEnd: null,
+    getLabel: (id, list) => getPaperLayoutLabel(id, list)
+  },
+  material: {
+    stateKey: 'paperMaterials',
+    paperField: 'paperType',
+    prefix: 'pmat',
+    keepAtEnd: null,
+    getLabel: (id, list) => getPaperTypeLabel(id, list)
+  },
+  size: {
+    stateKey: 'paperSizes',
+    paperField: 'size',
+    prefix: 'psize',
+    keepAtEnd: 'custom',
+    getLabel: (id, list) => getPaperSizeLabel(id, '', true, list)
+  }
+};
+
+export function getPaperTagFallback(dimension, excludeId = null) {
+  const cfg = PAPER_TAG_DIM_MAP[dimension];
+  if (!cfg) return null;
+  const list = state[cfg.stateKey] || [];
+  const remaining = excludeId ? list.filter((item) => item.id !== excludeId) : list;
+  if (remaining.length === 0) return null;
+  if (cfg.keepAtEnd) {
+    const tail = remaining.find((item) => item.id === cfg.keepAtEnd);
+    if (tail) return tail;
+  }
+  return remaining[remaining.length - 1];
+}
+
+export function addPaperTag(dimension, rawName) {
+  const cfg = PAPER_TAG_DIM_MAP[dimension];
+  if (!cfg) return { ok: false, error: t('paperMgr.errEmpty') };
+
+  const name = String(rawName || '').trim().slice(0, 30);
+  if (!name) return { ok: false, error: t('paperMgr.errEmpty') };
+
+  const list = state[cfg.stateKey] || [];
+  const dup = list.some(
+    (item) => cfg.getLabel(item.id, list).trim().toLowerCase() === name.toLowerCase()
+  );
+  if (dup) return { ok: false, error: t('paperMgr.errDup', { name }) };
+
+  const entry = { id: generateId(cfg.prefix), name };
+  let nextList;
+  if (cfg.keepAtEnd) {
+    const tailIdx = list.findIndex((item) => item.id === cfg.keepAtEnd);
+    nextList = tailIdx !== -1
+      ? [...list.slice(0, tailIdx), entry, ...list.slice(tailIdx)]
+      : [...list, entry];
+  } else {
+    nextList = [...list, entry];
+  }
+
+  state = { ...state, [cfg.stateKey]: nextList };
+  persistAndNotify();
+  return { ok: true, tag: entry };
+}
+
+export function renamePaperTag(dimension, id, rawName) {
+  const cfg = PAPER_TAG_DIM_MAP[dimension];
+  if (!cfg) return { ok: false, error: t('paperMgr.errEmpty') };
+
+  const name = String(rawName || '').trim().slice(0, 30);
+  if (!name) return { ok: false, error: t('paperMgr.errEmpty') };
+
+  const list = state[cfg.stateKey] || [];
+  const target = list.find((item) => item.id === id);
+  if (!target) return { ok: false, error: t('paperMgr.errEmpty') };
+
+  const currentLabel = cfg.getLabel(target.id, list);
+  if (currentLabel === name) return { ok: true, tag: target, unchanged: true };
+
+  const dup = list.some(
+    (item) => item.id !== id && cfg.getLabel(item.id, list).trim().toLowerCase() === name.toLowerCase()
+  );
+  if (dup) return { ok: false, error: t('paperMgr.errDup', { name }) };
+
+  const nextList = list.map((item) => (item.id === id ? { ...item, name } : item));
+  state = { ...state, [cfg.stateKey]: nextList };
+  persistAndNotify();
+  return { ok: true, tag: { id, name } };
+}
+
+export function deletePaperTag(dimension, id) {
+  const cfg = PAPER_TAG_DIM_MAP[dimension];
+  if (!cfg) return { ok: false, error: t('paperMgr.errLastOne') };
+
+  const list = state[cfg.stateKey] || [];
+  const target = list.find((item) => item.id === id);
+  if (!target) return { ok: false, error: t('paperMgr.errLastOne') };
+
+  if (cfg.keepAtEnd && id === cfg.keepAtEnd) {
+    return {
+      ok: false,
+      error: t('paperMgr.errProtected', { name: cfg.getLabel(id, list) })
+    };
+  }
+  if (list.length <= 1) {
+    return { ok: false, error: t('paperMgr.errLastOne') };
+  }
+
+  const deletedLabel = cfg.getLabel(id, list);
+  const nextList = list.filter((item) => item.id !== id);
+  const fallback = getPaperTagFallback(dimension, id) || nextList[nextList.length - 1];
+  const fallbackId = fallback.id;
+  const fallbackLabel = cfg.getLabel(fallbackId, nextList);
+
+  let movedCount = 0;
+  const nextPapers = (state.papers || []).map((paper) => {
+    if (paper[cfg.paperField] === id) {
+      movedCount += 1;
+      const patched = { ...paper, [cfg.paperField]: fallbackId, updatedAt: Date.now() };
+      if (dimension === 'size' && fallbackId !== 'custom') {
+        patched.customSize = '';
+      }
+      return patched;
+    }
+    return paper;
+  });
+
+  const nextArchived = (state.archivedItems || []).map((item) => {
+    if (item.category === 'paper' && item[cfg.paperField] === id) {
+      return { ...item, [cfg.paperField]: fallbackId };
+    }
+    return item;
+  });
+
+  state = {
+    ...state,
+    [cfg.stateKey]: nextList,
+    papers: nextPapers,
+    archivedItems: nextArchived
+  };
+  persistAndNotify();
+  return { ok: true, deletedLabel, fallbackId, fallbackLabel, movedCount };
+}
+
+/* ---------- Papers CRUD (with Custom Size/Layout/Material, Anti-Misclick Archive & Usage Logging) ---------- */
 
 export function addPaper(input) {
   const name = String(input.name || '').trim();
@@ -466,16 +619,28 @@ export function addPaper(input) {
     : totalSheets;
   const now = Date.now();
 
-  const size = PAPER_SIZES.includes(input.size) ? input.size : 'A5';
+  const sizeList = state.paperSizes || clonePaperTags(DEFAULT_PAPER_SIZES);
+  const layoutList = state.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS);
+  const materialList = state.paperMaterials || clonePaperTags(DEFAULT_PAPER_MATERIALS);
+
+  const validSizes = new Set(sizeList.map((x) => x.id));
+  const validLayouts = new Set(layoutList.map((x) => x.id));
+  const validMaterials = new Set(materialList.map((x) => x.id));
+
+  const size = validSizes.has(input.size)
+    ? input.size
+    : (validSizes.has('A5') ? 'A5' : sizeList[0].id);
   const customSize = size === 'custom' ? String(input.customSize || '').trim().slice(0, 40) : '';
+  const layout = validLayouts.has(input.layout) ? input.layout : layoutList[0].id;
+  const paperType = validMaterials.has(input.paperType) ? input.paperType : materialList[0].id;
 
   const entry = {
     id: generateId('paper'),
     name: name.slice(0, 120),
     size,
     customSize,
-    layout: PAPER_LAYOUTS.includes(input.layout) ? input.layout : 'lined',
-    paperType: PAPER_TYPES.includes(input.paperType) ? input.paperType : 'daily',
+    layout,
+    paperType,
     totalSheets,
     remainingSheets,
     createdAt: now,
@@ -493,6 +658,10 @@ export function addPaper(input) {
 export function updatePaper(id, patch) {
   const now = Date.now();
   let updated = null;
+  const validSizes = new Set((state.paperSizes || []).map((x) => x.id));
+  const validLayouts = new Set((state.paperLayouts || []).map((x) => x.id));
+  const validMaterials = new Set((state.paperMaterials || []).map((x) => x.id));
+
   const nextPapers = (state.papers || []).map((paper) => {
     if (paper.id !== id) return paper;
     const totalSheets = patch.totalSheets !== undefined
@@ -506,7 +675,7 @@ export function updatePaper(id, patch) {
       ? Math.max(0, Math.min(totalSheets, rawRem))
       : Math.min(totalSheets, paper.remainingSheets);
 
-    const nextSize = patch.size !== undefined && PAPER_SIZES.includes(patch.size) ? patch.size : paper.size;
+    const nextSize = patch.size !== undefined && validSizes.has(patch.size) ? patch.size : paper.size;
     const nextCustomSize = nextSize === 'custom'
       ? (patch.customSize !== undefined ? String(patch.customSize).trim().slice(0, 40) : (paper.customSize || ''))
       : '';
@@ -516,8 +685,8 @@ export function updatePaper(id, patch) {
       name: patch.name !== undefined ? (String(patch.name).trim().slice(0, 120) || paper.name) : paper.name,
       size: nextSize,
       customSize: nextCustomSize,
-      layout: patch.layout !== undefined && PAPER_LAYOUTS.includes(patch.layout) ? patch.layout : paper.layout,
-      paperType: patch.paperType !== undefined && PAPER_TYPES.includes(patch.paperType) ? patch.paperType : paper.paperType,
+      layout: patch.layout !== undefined && validLayouts.has(patch.layout) ? patch.layout : paper.layout,
+      paperType: patch.paperType !== undefined && validMaterials.has(patch.paperType) ? patch.paperType : paper.paperType,
       totalSheets,
       remainingSheets,
       updatedAt: now
@@ -696,7 +865,7 @@ export function getConsumptionDigest(days = 7, now = Date.now()) {
         ? `custom:${log.meta.customSize}`
         : (log.meta?.size || 'custom');
       paperBySize[sizeKey] = (paperBySize[sizeKey] || 0) + d;
-      if (log.meta?.paperType === 'specialty') {
+      if (log.meta?.paperType && log.meta.paperType !== 'daily') {
         specialtySheetsRaw += d;
       }
     }
@@ -962,6 +1131,9 @@ export function importBackupData(incomingData, mode = 'replace') {
       inks: incomingData.inks || [],
       pens: incomingData.pens || [],
       papers: incomingData.papers || [],
+      paperLayouts: incomingData.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS),
+      paperMaterials: incomingData.paperMaterials || clonePaperTags(DEFAULT_PAPER_MATERIALS),
+      paperSizes: incomingData.paperSizes || clonePaperTags(DEFAULT_PAPER_SIZES),
       inkingLogs: incomingData.inkingLogs || [],
       consumptionLogs: incomingData.consumptionLogs || [],
       archivedItems: incomingData.archivedItems || [],
@@ -981,6 +1153,9 @@ export function loadSampleDataset() {
   const sample = createSampleData();
   state = {
     ...sample,
+    paperLayouts: clonePaperTags(DEFAULT_PAPER_LAYOUTS),
+    paperMaterials: clonePaperTags(DEFAULT_PAPER_MATERIALS),
+    paperSizes: clonePaperTags(DEFAULT_PAPER_SIZES),
     updatedAt: Date.now()
   };
   persistAndNotify();

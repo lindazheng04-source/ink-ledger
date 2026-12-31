@@ -1,7 +1,7 @@
 // Constants, Color Families, Paper Sizes/Layouts/Types, 2D Monochrome Silhouettes, and Sample Data
 
 export const STORAGE_KEY = 'ink_ledger_v1';
-export const BACKUP_VERSION = 4;
+export const BACKUP_VERSION = 5;
 export const COOLDOWN_DAYS = 30;
 export const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
@@ -19,6 +19,10 @@ export const COLOR_FAMILIES = [
 export const PAPER_SIZES = ['A4', 'A5', 'A6', 'A7', 'B5', 'B6', 'postcard', 'custom'];
 export const PAPER_LAYOUTS = ['lined', 'grid', 'blank', 'patterned'];
 export const PAPER_TYPES = ['daily', 'specialty'];
+
+export const DEFAULT_PAPER_LAYOUTS = PAPER_LAYOUTS.map((id) => ({ id, name: null }));
+export const DEFAULT_PAPER_MATERIALS = PAPER_TYPES.map((id) => ({ id, name: null }));
+export const DEFAULT_PAPER_SIZES = PAPER_SIZES.map((id) => ({ id, name: null }));
 
 // 2D Flat Monochrome SVG Silhouettes (minimalist black-and-white stationery ledger aesthetic)
 export const ICONS = {
@@ -106,6 +110,12 @@ export const ICONS = {
 
   upload: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true">
     <path d="M12 16V4.5M7.5 8.5L12 4l4.5 4.5M4.5 19.5h15"/>
+  </svg>`,
+
+  sliders: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true">
+    <path d="M4 7h10M18 7h2M4 17h4M12 17h8"/>
+    <circle cx="16" cy="7" r="2"/>
+    <circle cx="10" cy="17" r="2"/>
   </svg>`
 };
 

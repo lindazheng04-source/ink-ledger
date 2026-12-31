@@ -158,6 +158,31 @@ const MESSAGES = {
     'papers.toastFinished': '「{name}」已用完，確認後可點「已用完 · 移至成就」封存',
     'papers.toastAdded': '已新增紙本「{name}」',
     'papers.toastUpdated': '已更新紙本「{name}」',
+    'papers.manageCats': '管理紙本分類',
+
+    // Paper Category Manager Modal
+    'paperMgr.title': '管理紙本分類',
+    'paperMgr.tabLayout': '版型分類',
+    'paperMgr.tabMaterial': '紙質分類',
+    'paperMgr.tabSize': '常規尺寸',
+    'paperMgr.phLayout': '新增版型，例如：點陣、康奈爾、時間軸',
+    'paperMgr.phMaterial': '新增紙質，例如：巴川紙、棉紙、牛皮紙、硫酸紙',
+    'paperMgr.phSize': '新增尺寸，例如：TN 標準、Pocket、方形',
+    'paperMgr.btnAdd': '新增',
+    'paperMgr.btnRename': '改名',
+    'paperMgr.btnDelete': '刪除',
+    'paperMgr.confirmDeleteFallback': '確認({n}本→{target})',
+    'paperMgr.protected': '預設保底',
+    'paperMgr.itemCount': '{n} 本',
+    'paperMgr.note': '修改名稱後按 Enter 或點「改名」即可更新；刪除底下仍有紙本的分類時，品項會自動歸入保底項，不遺失資料。',
+    'paperMgr.errEmpty': '請輸入分類名稱',
+    'paperMgr.errDup': '「{name}」已存在',
+    'paperMgr.errLastOne': '至少需保留一個選項，不可刪除',
+    'paperMgr.errProtected': '「{name}」為預設保底項，不可刪除',
+    'paperMgr.toastAdded': '已新增「{name}」',
+    'paperMgr.toastRenamed': '已更名為「{name}」',
+    'paperMgr.toastDeleted': '已刪除「{name}」',
+    'paperMgr.toastDeletedMoved': '已刪除「{name}」，原有 {n} 本紙本已歸入「{target}」',
 
     // Hold List View
     'hold.statHolding': '暫緩倒數中',
@@ -565,6 +590,31 @@ const MESSAGES = {
     'papers.toastFinished': '「{name}」已用完，确认后可点「已用完 · 移至成就」封存',
     'papers.toastAdded': '已新增纸本「{name}」',
     'papers.toastUpdated': '已更新纸本「{name}」',
+    'papers.manageCats': '管理纸本分类',
+
+    // Paper Category Manager Modal
+    'paperMgr.title': '管理纸本分类',
+    'paperMgr.tabLayout': '版型分类',
+    'paperMgr.tabMaterial': '纸质分类',
+    'paperMgr.tabSize': '常规尺寸',
+    'paperMgr.phLayout': '新增版型，例如：点阵、康奈尔、时间轴',
+    'paperMgr.phMaterial': '新增纸质，例如：巴川纸、棉纸、牛皮纸、硫酸纸',
+    'paperMgr.phSize': '新增尺寸，例如：TN 标准、Pocket、方形',
+    'paperMgr.btnAdd': '新增',
+    'paperMgr.btnRename': '改名',
+    'paperMgr.btnDelete': '删除',
+    'paperMgr.confirmDeleteFallback': '确认({n}本→{target})',
+    'paperMgr.protected': '默认保底',
+    'paperMgr.itemCount': '{n} 本',
+    'paperMgr.note': '修改名称后按 Enter 或点「改名」即可更新；删除底下仍有纸本的分类时，品项会自动归入保底项，不丢失数据。',
+    'paperMgr.errEmpty': '请输入分类名称',
+    'paperMgr.errDup': '「{name}」已存在',
+    'paperMgr.errLastOne': '至少需保留一个选项，不可删除',
+    'paperMgr.errProtected': '「{name}」为默认保底项，不可删除',
+    'paperMgr.toastAdded': '已新增「{name}」',
+    'paperMgr.toastRenamed': '已更名为「{name}」',
+    'paperMgr.toastDeleted': '已删除「{name}」',
+    'paperMgr.toastDeletedMoved': '已删除「{name}」，原有 {n} 本纸本已归入「{target}」',
 
     // Hold List View
     'hold.statHolding': '暂缓倒数中',
@@ -972,6 +1022,31 @@ const MESSAGES = {
     'papers.toastFinished': '"{name}" reached 0. Tap "Finished · Move to Done" when ready to archive.',
     'papers.toastAdded': 'Added "{name}"',
     'papers.toastUpdated': 'Updated "{name}"',
+    'papers.manageCats': 'Manage Tags',
+
+    // Paper Category Manager Modal
+    'paperMgr.title': 'Manage Paper Categories',
+    'paperMgr.tabLayout': 'Layout',
+    'paperMgr.tabMaterial': 'Paper Type',
+    'paperMgr.tabSize': 'Size',
+    'paperMgr.phLayout': 'Add layout, e.g. Dot Grid, Cornell, Timeline',
+    'paperMgr.phMaterial': 'Add paper type, e.g. Tomoe River, Cotton, Kraft',
+    'paperMgr.phSize': 'Add size, e.g. TN Regular, Pocket, Square',
+    'paperMgr.btnAdd': 'Add',
+    'paperMgr.btnRename': 'Rename',
+    'paperMgr.btnDelete': 'Delete',
+    'paperMgr.confirmDeleteFallback': 'Confirm ({n}→{target})',
+    'paperMgr.protected': 'Fallback',
+    'paperMgr.itemCount': '{n}',
+    'paperMgr.note': 'Edit a name and press Enter or Rename to save. Deleting a tag with pads safely moves them to the fallback option.',
+    'paperMgr.errEmpty': 'Please enter a category name',
+    'paperMgr.errDup': '"{name}" already exists',
+    'paperMgr.errLastOne': 'At least one option must remain',
+    'paperMgr.errProtected': '"{name}" is the fallback option and cannot be deleted',
+    'paperMgr.toastAdded': 'Added "{name}"',
+    'paperMgr.toastRenamed': 'Renamed to "{name}"',
+    'paperMgr.toastDeleted': 'Deleted "{name}"',
+    'paperMgr.toastDeletedMoved': 'Deleted "{name}"; {n} pad(s) moved to "{target}"',
 
     // Hold List View
     'hold.statHolding': 'On Hold',
@@ -1280,12 +1355,22 @@ export function getFamilyLabel(familyId) {
   return val === key ? t('common.unclassified') : val;
 }
 
-export function getPaperSizeLabel(sizeId, customSize = '', short = false) {
+function findCustomTagName(tagsList, id) {
+  if (!Array.isArray(tagsList)) return '';
+  const found = tagsList.find((item) => item && item.id === id);
+  return found && typeof found.name === 'string' && found.name.trim() ? found.name.trim() : '';
+}
+
+export function getPaperSizeLabel(sizeId, customSize = '', short = false, tagsList = null) {
   if (sizeId === 'custom') {
     const trimmed = String(customSize || '').trim();
     if (trimmed) return trimmed;
+    const customTag = findCustomTagName(tagsList, sizeId);
+    if (customTag) return customTag;
     return t(short ? 'paper.sizeShort.custom' : 'paper.size.custom');
   }
+  const customTag = findCustomTagName(tagsList, sizeId);
+  if (customTag) return customTag;
   if (short && sizeId === 'postcard') {
     return t('paper.sizeShort.postcard');
   }
@@ -1294,14 +1379,18 @@ export function getPaperSizeLabel(sizeId, customSize = '', short = false) {
   return val === key ? (sizeId || t('paper.sizeShort.custom')) : val;
 }
 
-export function getPaperLayoutLabel(layoutId) {
+export function getPaperLayoutLabel(layoutId, tagsList = null) {
+  const customTag = findCustomTagName(tagsList, layoutId);
+  if (customTag) return customTag;
   const key = `paper.layout.${layoutId}`;
   const val = t(key);
-  return val === key ? layoutId : val;
+  return val === key ? (layoutId || t('paper.layout.blank')) : val;
 }
 
-export function getPaperTypeLabel(typeId) {
+export function getPaperTypeLabel(typeId, tagsList = null) {
+  const customTag = findCustomTagName(tagsList, typeId);
+  if (customTag) return customTag;
   const key = `paper.type.${typeId}`;
   const val = t(key);
-  return val === key ? t('paper.type.daily') : val;
+  return val === key ? (typeId || t('paper.type.daily')) : val;
 }

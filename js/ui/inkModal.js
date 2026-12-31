@@ -1,5 +1,5 @@
-// Modals: Inking (Auto-Deduct), Pen, Paper, Ink, Hold List, Promote, Confirm
-import { COLOR_FAMILIES, COOLDOWN_DAYS, ICONS, PAPER_LAYOUTS, PAPER_SIZES, PAPER_TYPES } from '../constants.js';
+// Modals: Inking (Auto-Deduct), Pen, Paper, Paper Category Manager, Ink, Hold List, Promote, Confirm
+import { COLOR_FAMILIES, COOLDOWN_DAYS, ICONS } from '../constants.js';
 import {
   extractColorsFromFile,
   normalizeHex,
@@ -15,14 +15,18 @@ import {
 import {
   addInk,
   addPaper,
+  addPaperTag,
   addPen,
   addWishlistItem,
+  deletePaperTag,
   formatMl,
   formatPenDisplayName,
   getItemConsumptionHistory,
+  getPaperTagFallback,
   getState,
   promoteWishlistToInventory,
   recordInking,
+  renamePaperTag,
   updateInk,
   updatePaper,
   updatePen
@@ -615,16 +619,21 @@ export function openPenModal(existingPen = null) {
   });
 }
 
-/* ---------- 3. Add / Edit Paper Pad Modal (Name, Standard Size, Layout, PaperType, Total, Remaining) ---------- */
+/* ---------- 3. Add / Edit Paper Pad Modal (Dynamic Custom Size, Layout, Material) ---------- */
 
 export function openPaperModal(existingPaper = null) {
   const isEdit = Boolean(existingPaper);
+  const { paperSizes = [], paperLayouts = [], paperMaterials = [] } = getState();
+  const defaultSize = paperSizes.some((s) => s.id === 'A5') ? 'A5' : (paperSizes[0]?.id || 'custom');
+  const defaultLayout = paperLayouts.some((l) => l.id === 'lined') ? 'lined' : (paperLayouts[0]?.id || 'blank');
+  const defaultMaterial = paperMaterials.some((m) => m.id === 'daily') ? 'daily' : (paperMaterials[0]?.id || 'daily');
+
   const initial = existingPaper || {
     name: '',
-    size: 'A5',
+    size: defaultSize,
     customSize: '',
-    layout: 'lined',
-    paperType: 'daily',
+    layout: defaultLayout,
+    paperType: defaultMaterial,
     totalSheets: 50,
     remainingSheets: 50
   };
@@ -645,8 +654,8 @@ export function openPaperModal(existingPaper = null) {
         <div class="form-field">
           <label class="form-label" for="paper-size">${escapeHtml(t('modal.paperSize'))}</label>
           <select id="paper-size" class="input-field">
-            ${PAPER_SIZES.map(
-              (sz) => `<option value="${sz}" ${sz === initial.size ? 'selected' : ''}>${escapeHtml(getPaperSizeLabel(sz, '', false))}</option>`
+            ${paperSizes.map(
+              (sz) => `<option value="${escapeHtml(sz.id)}" ${sz.id === initial.size ? 'selected' : ''}>${escapeHtml(getPaperSizeLabel(sz.id, '', false, paperSizes))}</option>`
             ).join('')}
           </select>
         </div>
@@ -654,8 +663,8 @@ export function openPaperModal(existingPaper = null) {
         <div class="form-field">
           <label class="form-label" for="paper-layout">${escapeHtml(t('modal.paperLayout'))}</label>
           <select id="paper-layout" class="input-field">
-            ${PAPER_LAYOUTS.map(
-              (l) => `<option value="${l}" ${l === initial.layout ? 'selected' : ''}>${escapeHtml(getPaperLayoutLabel(l))}</option>`
+            ${paperLayouts.map(
+              (l) => `<option value="${escapeHtml(l.id)}" ${l.id === initial.layout ? 'selected' : ''}>${escapeHtml(getPaperLayoutLabel(l.id, paperLayouts))}</option>`
             ).join('')}
           </select>
         </div>
@@ -669,8 +678,8 @@ export function openPaperModal(existingPaper = null) {
       <div class="form-field">
         <label class="form-label" for="paper-type">${escapeHtml(t('modal.paperType'))}</label>
         <select id="paper-type" class="input-field">
-          ${PAPER_TYPES.map(
-            (pt) => `<option value="${pt}" ${pt === initial.paperType ? 'selected' : ''}>${escapeHtml(getPaperTypeLabel(pt))}</option>`
+          ${paperMaterials.map(
+            (pt) => `<option value="${escapeHtml(pt.id)}" ${pt.id === initial.paperType ? 'selected' : ''}>${escapeHtml(getPaperTypeLabel(pt.id, paperMaterials))}</option>`
           ).join('')}
         </select>
         <span class="form-hint">${escapeHtml(t('modal.paperTypeHint'))}</span>
@@ -761,6 +770,202 @@ export function openPaperModal(existingPaper = null) {
     }
     closeModal();
   });
+}
+
+/* ---------- 3B. Paper Categories Manager Modal (Layouts / Materials / Sizes) ---------- */
+
+export function openPaperCategoriesModal(initialDimension = 'layout') {
+  let activeDim = ['layout', 'material', 'size'].includes(initialDimension) ? initialDimension : 'layout';
+  let confirmDeleteId = null;
+
+  const DIM_META = {
+    layout: {
+      stateKey: 'paperLayouts',
+      paperField: 'layout',
+      tabKey: 'paperMgr.tabLayout',
+      phKey: 'paperMgr.phLayout',
+      protectedId: null,
+      getLabel: (id, list) => getPaperLayoutLabel(id, list)
+    },
+    material: {
+      stateKey: 'paperMaterials',
+      paperField: 'paperType',
+      tabKey: 'paperMgr.tabMaterial',
+      phKey: 'paperMgr.phMaterial',
+      protectedId: null,
+      getLabel: (id, list) => getPaperTypeLabel(id, list)
+    },
+    size: {
+      stateKey: 'paperSizes',
+      paperField: 'size',
+      tabKey: 'paperMgr.tabSize',
+      phKey: 'paperMgr.phSize',
+      protectedId: 'custom',
+      getLabel: (id, list) => getPaperSizeLabel(id, '', true, list)
+    }
+  };
+
+  openModalShell(`
+    <div class="modal-header">
+      <h2 class="modal-title" id="modal-title">${escapeHtml(t('paperMgr.title'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
+    </div>
+
+    <div class="modal-body" id="paper-mgr-body">
+      <div class="tag-mgr-tabs" role="tablist">
+        <button type="button" class="mode-btn" data-pmgr-dim="layout">${escapeHtml(t('paperMgr.tabLayout'))}</button>
+        <button type="button" class="mode-btn" data-pmgr-dim="material">${escapeHtml(t('paperMgr.tabMaterial'))}</button>
+        <button type="button" class="mode-btn" data-pmgr-dim="size">${escapeHtml(t('paperMgr.tabSize'))}</button>
+      </div>
+
+      <form class="tag-mgr-add" id="paper-mgr-add-form" autocomplete="off">
+        <input type="text" id="paper-mgr-new-input" class="input-field" maxlength="30" placeholder="">
+        <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('paperMgr.btnAdd'))}</button>
+      </form>
+
+      <p class="form-hint" style="margin:0;">${escapeHtml(t('paperMgr.note'))}</p>
+
+      <div class="tag-mgr-list" id="paper-mgr-list"></div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary btn-sm" data-close-modal>${escapeHtml(t('common.close'))}</button>
+    </div>
+  `);
+
+  const { sheet } = getModalElements();
+  const addForm = sheet.querySelector('#paper-mgr-add-form');
+  const newInput = sheet.querySelector('#paper-mgr-new-input');
+  const listEl = sheet.querySelector('#paper-mgr-list');
+
+  function renderManager() {
+    const meta = DIM_META[activeDim];
+    const st = getState();
+    const tags = st[meta.stateKey] || [];
+    const papers = st.papers || [];
+
+    sheet.querySelectorAll('[data-pmgr-dim]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.pmgrDim === activeDim);
+    });
+    newInput.placeholder = t(meta.phKey);
+
+    listEl.innerHTML = '';
+    tags.forEach((tag) => {
+      const label = meta.getLabel(tag.id, tags);
+      const count = papers.filter((p) => p[meta.paperField] === tag.id).length;
+      const isProtected = (meta.protectedId && tag.id === meta.protectedId) || tags.length <= 1;
+
+      const row = document.createElement('div');
+      row.className = 'tag-mgr-row';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'tag-mgr-input';
+      input.maxLength = 30;
+      input.value = label;
+      input.setAttribute('aria-label', label);
+
+      const countEl = document.createElement('span');
+      countEl.className = 'tag-mgr-count';
+      countEl.textContent = t('paperMgr.itemCount', { n: count });
+
+      const commitRename = () => {
+        const res = renamePaperTag(activeDim, tag.id, input.value);
+        if (!res.ok) {
+          showToast(res.error);
+          input.value = label;
+        } else if (!res.unchanged) {
+          showToast(t('paperMgr.toastRenamed', { name: res.tag.name }));
+          renderManager();
+        }
+      };
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitRename();
+        }
+      });
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'btn btn-secondary btn-xs';
+      renameBtn.textContent = t('paperMgr.btnRename');
+      renameBtn.addEventListener('click', commitRename);
+
+      row.append(input, countEl, renameBtn);
+
+      if (isProtected) {
+        const prot = document.createElement('span');
+        prot.className = 'tag-mgr-protected';
+        prot.textContent = t('paperMgr.protected');
+        row.appendChild(prot);
+      } else {
+        const isConfirming = confirmDeleteId === tag.id;
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = `btn btn-xs ${isConfirming ? 'btn-danger' : 'btn-ghost'}`;
+        if (isConfirming && count > 0) {
+          const fb = getPaperTagFallback(activeDim, tag.id);
+          const fbLabel = fb ? meta.getLabel(fb.id, tags.filter((x) => x.id !== tag.id)) : '';
+          delBtn.textContent = t('paperMgr.confirmDeleteFallback', { n: count, target: fbLabel });
+        } else {
+          delBtn.textContent = t('paperMgr.btnDelete');
+        }
+        delBtn.addEventListener('click', () => {
+          if (count > 0 && confirmDeleteId !== tag.id) {
+            confirmDeleteId = tag.id;
+            renderManager();
+            return;
+          }
+          confirmDeleteId = null;
+          const res = deletePaperTag(activeDim, tag.id);
+          if (!res.ok) {
+            showToast(res.error);
+            return;
+          }
+          if (res.movedCount > 0) {
+            showToast(t('paperMgr.toastDeletedMoved', {
+              name: res.deletedLabel,
+              n: res.movedCount,
+              target: res.fallbackLabel
+            }));
+          } else {
+            showToast(t('paperMgr.toastDeleted', { name: res.deletedLabel }));
+          }
+          renderManager();
+        });
+        row.appendChild(delBtn);
+      }
+
+      listEl.appendChild(row);
+    });
+  }
+
+  sheet.querySelectorAll('[data-pmgr-dim]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeDim = btn.dataset.pmgrDim;
+      confirmDeleteId = null;
+      renderManager();
+    });
+  });
+
+  addForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    confirmDeleteId = null;
+    const res = addPaperTag(activeDim, newInput.value);
+    if (!res.ok) {
+      showToast(res.error);
+      newInput.focus();
+      return;
+    }
+    newInput.value = '';
+    showToast(t('paperMgr.toastAdded', { name: res.tag.name }));
+    renderManager();
+    newInput.focus();
+  });
+
+  renderManager();
 }
 
 /* ---------- 4. Add / Edit Inventory Ink Modal ---------- */
