@@ -1,6 +1,7 @@
 // Achievements View: 7d/30d Consumption Digest, 2D Monochrome Milestone Badges, Hall of Finished, & Usage Log
 import { ACHIEVEMENT_DIFFICULTIES, ICONS } from '../constants.js';
 import {
+  getInkTraitLabel,
   getPaperLayoutLabel,
   getPaperSizeLabel,
   getPaperTypeLabel,
@@ -49,6 +50,7 @@ export function renderAchievementsView(container) {
     archivedItems = [],
     consumptionLogs = [],
     achievementDifficulty = 'normal',
+    inkTraits = [],
     paperSizes = [],
     paperLayouts = [],
     paperMaterials = []
@@ -195,7 +197,7 @@ export function renderAchievementsView(container) {
       ${
         finishedInks.length === 0
           ? `<p class="panel-desc">${escapeHtml(t('ach.hallEmptyInks'))}</p>`
-          : `<div class="card-list">${finishedInks.map(renderFinishedInkCard).join('')}</div>`
+          : `<div class="card-list">${finishedInks.map((item) => renderFinishedInkCard(item, inkTraits)).join('')}</div>`
       }
     </section>
 
@@ -278,7 +280,13 @@ function renderCustomAchCard(ach) {
   `;
 }
 
-function renderFinishedInkCard(item) {
+function renderFinishedInkCard(item, inkTraits = []) {
+  const traitBadgesHtml = (item.traits || [])
+    .map((tid) => getInkTraitLabel(tid, inkTraits))
+    .filter(Boolean)
+    .map((label) => `<span class="tag tag-trait">${escapeHtml(label)}</span>`)
+    .join('');
+
   return `
     <button type="button" class="finished-card" data-open-history="${escapeHtml(item.id)}">
       <span class="finished-swatch" style="background-color:${escapeHtml(item.hex)};"></span>
@@ -286,6 +294,7 @@ function renderFinishedInkCard(item) {
         <span class="finished-name">${escapeHtml(item.brand)} · ${escapeHtml(item.name)}</span>
         <span class="finished-meta">
           <span class="tag">${formatMl(item.capacityMl)} ml</span>
+          ${traitBadgesHtml}
           <span class="finished-date">${escapeHtml(t('ach.archivedOn', { date: formatDateYmd(item.archivedAt) }))}</span>
         </span>
       </span>

@@ -331,6 +331,55 @@
   border-color: var(--accent-ready-border);
 }
 
+.tag-trait {
+  color: var(--ink-secondary);
+  background-color: transparent;
+  border-color: var(--border-strong);
+  font-size: 0.7rem;
+}
+
+/* Multi-select Ink Trait Pills (Modals) */
+.trait-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trait-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--ease), border-color var(--ease), color var(--ease);
+}
+
+.trait-toggle input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--accent-primary);
+}
+
+.trait-toggle:hover {
+  border-color: var(--accent-primary);
+  color: var(--ink-primary);
+}
+
+.trait-toggle:has(input:checked) {
+  background-color: var(--accent-inked-bg);
+  border-color: var(--accent-inked-border);
+  color: var(--accent-inked);
+  font-weight: 500;
+}
+
 /* Remaining Volume Meter */
 .meter-row {
   display: flex;

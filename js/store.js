@@ -5,6 +5,7 @@ import {
   COOLDOWN_DAYS,
   COOLDOWN_MS,
   DEFAULT_INK_COLORS,
+  DEFAULT_INK_TRAITS,
   DEFAULT_PAPER_LAYOUTS,
   DEFAULT_PAPER_MATERIALS,
   DEFAULT_PAPER_SIZES,
@@ -12,6 +13,7 @@ import {
 } from './constants.js';
 import {
   cloneInkColors,
+  cloneInkTraits,
   clonePaperTags,
   createEmptyState,
   generateId,
@@ -23,6 +25,7 @@ import {
 import { colorDistance, normalizeHex } from './colorExtractor.js';
 import {
   getFamilyLabel,
+  getInkTraitLabel,
   getPaperLayoutLabel,
   getPaperSizeLabel,
   getPaperTypeLabel,
@@ -108,6 +111,20 @@ export function subscribe(listener) {
   return () => listeners.delete(listener);
 }
 
+function cleanTraitsInput(rawTraits) {
+  if (!Array.isArray(rawTraits)) return [];
+  const valid = new Set((state.inkTraits || []).map((tr) => tr.id));
+  const seen = new Set();
+  const out = [];
+  for (const id of rawTraits) {
+    if (typeof id === 'string' && valid.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
 /* ---------- Inventory CRUD ---------- */
 
 export function addInk(input) {
@@ -126,7 +143,8 @@ export function addInk(input) {
     id: generateId('ink'),
     brand: String(input.brand || '').trim() || t('common.unlabeledBrand'),
     name: String(input.name || '').trim() || t('common.unnamedInk'),
-    family: input.family || 'black',
+    family: input.family || 'other',
+    traits: cleanTraitsInput(input.traits),
     hex: normalizeHex(input.hex) || '#2F3E4E',
     capacityMl,
     remainingMl,
@@ -171,6 +189,7 @@ export function updateInk(id, patch) {
       brand: patch.brand !== undefined ? (String(patch.brand).trim() || t('common.unlabeledBrand')) : ink.brand,
       name: patch.name !== undefined ? (String(patch.name).trim() || t('common.unnamedInk')) : ink.name,
       family: patch.family !== undefined ? patch.family : ink.family,
+      traits: patch.traits !== undefined ? cleanTraitsInput(patch.traits) : (ink.traits || []),
       hex: patch.hex !== undefined ? (normalizeHex(patch.hex) || ink.hex) : ink.hex,
       capacityMl,
       remainingMl,
@@ -211,6 +230,7 @@ export function archiveFinishedInk(id) {
     brand: ink.brand,
     name: ink.name,
     family: ink.family,
+    traits: Array.isArray(ink.traits) ? [...ink.traits] : [],
     hex: ink.hex,
     capacityMl: ink.capacityMl,
     archivedAt: new Date(now).toISOString()
@@ -603,6 +623,99 @@ export function deleteInkColor(id) {
   };
   persistAndNotify();
   return { ok: true, deletedLabel, fallbackLabel, movedCount: movedInks };
+}
+
+/* ---------- Custom Ink Traits (inkTraits) ---------- */
+
+export function addInkTrait(rawName) {
+  const name = String(rawName || '').trim().slice(0, 30);
+  if (!name) return { ok: false, error: t('traitMgr.errEmpty') };
+
+  const list = Array.isArray(state.inkTraits) ? state.inkTraits : cloneInkTraits(DEFAULT_INK_TRAITS);
+  const dup = list.some(
+    (tr) => getInkTraitLabel(tr.id, list).trim().toLowerCase() === name.toLowerCase()
+  );
+  if (dup) return { ok: false, error: t('traitMgr.errDup', { name }) };
+
+  const entry = { id: generateId('itrait'), name };
+  state = { ...state, inkTraits: [...list, entry] };
+  persistAndNotify();
+  return { ok: true, trait: entry };
+}
+
+export function renameInkTrait(id, rawName) {
+  const name = String(rawName || '').trim().slice(0, 30);
+  if (!name) return { ok: false, error: t('traitMgr.errEmpty') };
+
+  const list = Array.isArray(state.inkTraits) ? state.inkTraits : [];
+  const target = list.find((tr) => tr.id === id);
+  if (!target) return { ok: false, error: t('traitMgr.errEmpty') };
+
+  const currentLabel = getInkTraitLabel(target.id, list);
+  if (currentLabel === name) return { ok: true, trait: target, unchanged: true };
+
+  const dup = list.some(
+    (tr) => tr.id !== id && getInkTraitLabel(tr.id, list).trim().toLowerCase() === name.toLowerCase()
+  );
+  if (dup) return { ok: false, error: t('traitMgr.errDup', { name }) };
+
+  const nextList = list.map((tr) => (tr.id === id ? { ...tr, name } : tr));
+  state = { ...state, inkTraits: nextList };
+  persistAndNotify();
+  return { ok: true, trait: { id, name } };
+}
+
+export function deleteInkTrait(id) {
+  const list = Array.isArray(state.inkTraits) ? state.inkTraits : [];
+  const target = list.find((tr) => tr.id === id);
+  if (!target) return { ok: false, error: t('traitMgr.errEmpty') };
+
+  const deletedLabel = getInkTraitLabel(id, list);
+  const nextList = list.filter((tr) => tr.id !== id);
+
+  let removedCount = 0;
+  const nextInks = (state.inks || []).map((ink) => {
+    if (Array.isArray(ink.traits) && ink.traits.includes(id)) {
+      removedCount += 1;
+      return { ...ink, traits: ink.traits.filter((tid) => tid !== id), updatedAt: Date.now() };
+    }
+    return ink;
+  });
+
+  const nextWishlist = (state.wishlist || []).map((w) =>
+    Array.isArray(w.traits) && w.traits.includes(id)
+      ? { ...w, traits: w.traits.filter((tid) => tid !== id) }
+      : w
+  );
+
+  const nextArchived = (state.archivedItems || []).map((a) =>
+    a.category === 'ink' && Array.isArray(a.traits) && a.traits.includes(id)
+      ? { ...a, traits: a.traits.filter((tid) => tid !== id) }
+      : a
+  );
+
+  state = {
+    ...state,
+    inkTraits: nextList,
+    inks: nextInks,
+    wishlist: nextWishlist,
+    archivedItems: nextArchived
+  };
+  persistAndNotify();
+  return { ok: true, deletedLabel, removedCount };
+}
+
+export function restoreDefaultInkTraits() {
+  const current = Array.isArray(state.inkTraits) ? state.inkTraits : [];
+  const existingIds = new Set(current.map((tr) => tr.id));
+  const missing = DEFAULT_INK_TRAITS.filter((d) => !existingIds.has(d.id)).map((d) => ({ ...d }));
+  if (missing.length === 0) return { ok: true, added: 0 };
+  state = {
+    ...state,
+    inkTraits: [...missing, ...current]
+  };
+  persistAndNotify();
+  return { ok: true, added: missing.length };
 }
 
 /* ---------- Custom Paper Categories (Layouts, Materials, Sizes) ---------- */
@@ -1217,7 +1330,8 @@ export function addWishlistItem(input) {
     id: generateId('wish'),
     brand: String(input.brand || '').trim() || t('common.unlabeledBrand'),
     name: String(input.name || '').trim() || t('common.unnamedInk'),
-    family: input.family || 'black',
+    family: input.family || 'other',
+    traits: cleanTraitsInput(input.traits),
     hex: normalizeHex(input.hex) || '#2F3E4E',
     note: String(input.note || '').trim(),
     createdAt: now,
@@ -1320,6 +1434,7 @@ export function promoteWishlistToInventory(id, extra = {}) {
     brand: item.brand,
     name: item.name,
     family: item.family,
+    traits: Array.isArray(item.traits) ? cleanTraitsInput(item.traits) : [],
     hex: item.hex,
     capacityMl,
     remainingMl: capacityMl,
@@ -1389,6 +1504,9 @@ export function importBackupData(incomingData, mode = 'replace') {
     state = {
       inks: incomingData.inks || [],
       inkColors: incomingData.inkColors || cloneInkColors(DEFAULT_INK_COLORS),
+      inkTraits: Array.isArray(incomingData.inkTraits)
+        ? incomingData.inkTraits
+        : cloneInkTraits(DEFAULT_INK_TRAITS),
       pens: incomingData.pens || [],
       papers: incomingData.papers || [],
       paperLayouts: incomingData.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS),
@@ -1416,6 +1534,7 @@ export function loadSampleDataset() {
   state = {
     ...sample,
     inkColors: cloneInkColors(DEFAULT_INK_COLORS),
+    inkTraits: cloneInkTraits(DEFAULT_INK_TRAITS),
     paperLayouts: clonePaperTags(DEFAULT_PAPER_LAYOUTS),
     paperMaterials: clonePaperTags(DEFAULT_PAPER_MATERIALS),
     paperSizes: clonePaperTags(DEFAULT_PAPER_SIZES),

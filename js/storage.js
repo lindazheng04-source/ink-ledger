@@ -5,6 +5,7 @@ import {
   ACHIEVEMENT_DIFFICULTIES,
   ACHIEVEMENT_METRICS,
   DEFAULT_INK_COLORS,
+  DEFAULT_INK_TRAITS,
   DEFAULT_PAPER_LAYOUTS,
   DEFAULT_PAPER_MATERIALS,
   DEFAULT_PAPER_SIZES,
@@ -217,10 +218,74 @@ function sanitizeCustomAchievement(raw) {
   };
 }
 
+export function cloneInkTraits(list) {
+  return list.map((item) => ({ id: item.id, name: item.name ?? null }));
+}
+
+export function sanitizeInkTraitList(rawList) {
+  if (!Array.isArray(rawList)) {
+    return cloneInkTraits(DEFAULT_INK_TRAITS);
+  }
+  const defaultIdSet = new Set(DEFAULT_INK_TRAITS.map((d) => d.id));
+  const seen = new Set();
+  const out = [];
+
+  for (const raw of rawList) {
+    let id = '';
+    let name = null;
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim().slice(0, 30);
+      if (!trimmed) continue;
+      id = trimmed;
+      name = defaultIdSet.has(trimmed) ? null : trimmed;
+    } else if (raw && typeof raw === 'object') {
+      id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 50) : '';
+      const rawName = typeof raw.name === 'string'
+        ? raw.name.trim().slice(0, 30)
+        : (typeof raw.label === 'string' ? raw.label.trim().slice(0, 30) : '');
+      if (!id && rawName) id = rawName;
+      if (!id) continue;
+      name = rawName || (defaultIdSet.has(id) ? null : id);
+    } else {
+      continue;
+    }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name });
+  }
+  return out;
+}
+
+export function mergeInkTraitLists(currentList, incomingList) {
+  const seen = new Set(currentList.map((tItem) => tItem.id));
+  const merged = cloneInkTraits(currentList);
+  for (const inc of incomingList || []) {
+    if (!inc || !inc.id || seen.has(inc.id)) continue;
+    merged.push({ id: inc.id, name: inc.name ?? null });
+    seen.add(inc.id);
+  }
+  return merged;
+}
+
+function sanitizeTraitsArray(rawTraits, validTraitIds) {
+  if (!Array.isArray(rawTraits)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const id of rawTraits) {
+    if (typeof id !== 'string') continue;
+    const clean = id.trim();
+    if (!clean || seen.has(clean) || !validTraitIds.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
 export function createEmptyState() {
   return {
     inks: [],
     inkColors: cloneInkColors(DEFAULT_INK_COLORS),
+    inkTraits: cloneInkTraits(DEFAULT_INK_TRAITS),
     pens: [],
     inkingLogs: [],
     papers: [],
@@ -241,7 +306,7 @@ export function createEmptyState() {
   };
 }
 
-function sanitizeInk(raw, validFamilyIds) {
+function sanitizeInk(raw, validFamilyIds, validTraitIds) {
   if (!raw || typeof raw !== 'object') return null;
   const brand = String(raw.brand || '').trim();
   const name = String(raw.name || '').trim();
@@ -272,6 +337,7 @@ function sanitizeInk(raw, validFamilyIds) {
     brand: brand || t('common.unlabeledBrand'),
     name: name || t('common.unnamedInk'),
     family: validFamilyIds.has(raw.family) ? raw.family : 'other',
+    traits: sanitizeTraitsArray(raw.traits, validTraitIds),
     hex: normalizeHex(raw.hex) || '#2F3E4E',
     capacityMl,
     remainingMl,
@@ -369,7 +435,7 @@ function sanitizePaper(raw, tagCtx) {
   };
 }
 
-function sanitizeWishlistItem(raw, validFamilyIds) {
+function sanitizeWishlistItem(raw, validFamilyIds, validTraitIds) {
   if (!raw || typeof raw !== 'object') return null;
   const brand = String(raw.brand || '').trim();
   const name = String(raw.name || '').trim();
@@ -385,6 +451,7 @@ function sanitizeWishlistItem(raw, validFamilyIds) {
     brand: brand || t('common.unlabeledBrand'),
     name: name || t('common.unnamedInk'),
     family: validFamilyIds.has(raw.family) ? raw.family : 'other',
+    traits: sanitizeTraitsArray(raw.traits, validTraitIds),
     hex: normalizeHex(raw.hex) || '#2F3E4E',
     note: typeof raw.note === 'string' ? raw.note.trim().slice(0, 500) : '',
     createdAt,
@@ -414,7 +481,7 @@ function sanitizeConsumptionLog(raw) {
   };
 }
 
-function sanitizeArchivedItem(raw, tagCtx, validFamilyIds) {
+function sanitizeArchivedItem(raw, tagCtx, validFamilyIds, validTraitIds) {
   if (!raw || typeof raw !== 'object') return null;
   const category = raw.category === 'ink' || raw.category === 'paper' ? raw.category : null;
   if (!category) return null;
@@ -429,6 +496,7 @@ function sanitizeArchivedItem(raw, tagCtx, validFamilyIds) {
       brand: String(raw.brand || '').trim() || t('common.unlabeledBrand'),
       name: name.slice(0, 120),
       family: validFamilyIds.has(raw.family) ? raw.family : 'other',
+      traits: sanitizeTraitsArray(raw.traits, validTraitIds),
       hex: normalizeHex(raw.hex) || '#2F3E4E',
       capacityMl: Number.isFinite(cap) && cap > 0 ? round2(cap) : 30,
       archivedAt: toIsoTimestamp(raw.archivedAt)
@@ -482,6 +550,7 @@ export function saveState(state) {
   const payload = {
     inks: state.inks,
     inkColors: state.inkColors || cloneInkColors(DEFAULT_INK_COLORS),
+    inkTraits: Array.isArray(state.inkTraits) ? state.inkTraits : cloneInkTraits(DEFAULT_INK_TRAITS),
     pens: state.pens || [],
     inkingLogs: (state.inkingLogs || []).slice(0, 200),
     papers: state.papers || [],
@@ -513,6 +582,8 @@ function normalizeStateObject(obj) {
 
   const inkColors = sanitizeInkColorList(obj.inkColors);
   const validFamilyIds = new Set(inkColors.map((c) => c.id));
+  const inkTraits = sanitizeInkTraitList(obj.inkTraits);
+  const validTraitIds = new Set(inkTraits.map((tr) => tr.id));
 
   const paperLayouts = sanitizePaperTagList(obj.paperLayouts, DEFAULT_PAPER_LAYOUTS);
   const paperMaterials = sanitizePaperTagList(obj.paperMaterials, DEFAULT_PAPER_MATERIALS);
@@ -528,7 +599,7 @@ function normalizeStateObject(obj) {
   };
 
   const inks = Array.isArray(obj.inks)
-    ? obj.inks.map((i) => sanitizeInk(i, validFamilyIds)).filter(Boolean)
+    ? obj.inks.map((i) => sanitizeInk(i, validFamilyIds, validTraitIds)).filter(Boolean)
     : [];
   const validInkIds = new Set(inks.map((i) => i.id));
   const pens = Array.isArray(obj.pens)
@@ -541,13 +612,13 @@ function normalizeStateObject(obj) {
     ? obj.papers.map((p) => sanitizePaper(p, tagCtx)).filter(Boolean)
     : [];
   const wishlist = Array.isArray(obj.wishlist)
-    ? obj.wishlist.map((w) => sanitizeWishlistItem(w, validFamilyIds)).filter(Boolean)
+    ? obj.wishlist.map((w) => sanitizeWishlistItem(w, validFamilyIds, validTraitIds)).filter(Boolean)
     : [];
   const consumptionLogs = Array.isArray(obj.consumptionLogs)
     ? obj.consumptionLogs.map(sanitizeConsumptionLog).filter(Boolean).slice(0, 1000)
     : [];
   const archivedItems = Array.isArray(obj.archivedItems)
-    ? obj.archivedItems.map((a) => sanitizeArchivedItem(a, tagCtx, validFamilyIds)).filter(Boolean)
+    ? obj.archivedItems.map((a) => sanitizeArchivedItem(a, tagCtx, validFamilyIds, validTraitIds)).filter(Boolean)
     : [];
   const customAchievements = Array.isArray(obj.customAchievements)
     ? obj.customAchievements.map(sanitizeCustomAchievement).filter(Boolean)
@@ -565,6 +636,7 @@ function normalizeStateObject(obj) {
   return {
     inks,
     inkColors,
+    inkTraits,
     pens,
     inkingLogs,
     papers,
@@ -591,6 +663,7 @@ export function serializeBackup(state) {
     data: {
       inks: state.inks,
       inkColors: state.inkColors || cloneInkColors(DEFAULT_INK_COLORS),
+      inkTraits: Array.isArray(state.inkTraits) ? state.inkTraits : cloneInkTraits(DEFAULT_INK_TRAITS),
       pens: state.pens || [],
       inkingLogs: state.inkingLogs || [],
       papers: state.papers || [],
@@ -669,6 +742,7 @@ export function parseAndValidateBackup(jsonText) {
     data: normalized,
     summary: {
       inkCount: normalized.inks.length,
+      traitCount: normalized.inkTraits.length,
       penCount: normalized.pens.length,
       paperCount: normalized.papers.length,
       logCount: normalized.consumptionLogs.length,
@@ -708,6 +782,10 @@ export function mergeState(current, incoming) {
   const mergedInkColors = mergeInkColorLists(
     current.inkColors || cloneInkColors(DEFAULT_INK_COLORS),
     incoming.inkColors
+  );
+  const mergedInkTraits = mergeInkTraitLists(
+    Array.isArray(current.inkTraits) ? current.inkTraits : cloneInkTraits(DEFAULT_INK_TRAITS),
+    incoming.inkTraits
   );
   const mergedLayouts = mergePaperTagLists(
     current.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS),
@@ -765,6 +843,7 @@ export function mergeState(current, incoming) {
   return {
     inks: Array.from(inkMap.values()),
     inkColors: mergedInkColors,
+    inkTraits: mergedInkTraits,
     pens: Array.from(penMap.values()),
     papers: Array.from(paperMap.values()),
     paperLayouts: mergedLayouts,

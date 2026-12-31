@@ -52,6 +52,10 @@ const MESSAGES = {
     'family.black': '黑・灰色系',
     'family.other': '其他色系',
 
+    // Ink Traits (Sub-Categories / Characteristics)
+    'trait.sheen_chroma': 'Sheen / 層析',
+    'trait.waterproof': '防水',
+
     // Paper Sizes, Layouts & Types
     'paper.size.A4': 'A4',
     'paper.size.A5': 'A5',
@@ -100,6 +104,27 @@ const MESSAGES = {
     'inv.confirmDeleteBtn': '確認刪除',
     'inv.toastDeleted': '已刪除「{name}」',
     'inv.manageColors': '管理色系',
+    'inv.filterTraitLabel': '特性',
+    'inv.manageTraits': '管理特性',
+
+    // Ink Trait Manager
+    'traitMgr.title': '管理墨水特性',
+    'traitMgr.phName': '新增特性，例如：金粉 / Shimmer、快乾、變色',
+    'traitMgr.btnAdd': '新增',
+    'traitMgr.btnRename': '改名',
+    'traitMgr.btnDelete': '刪除',
+    'traitMgr.btnRestoreDefaults': '恢復預設（Sheen / 層析、防水）',
+    'traitMgr.confirmDeleteUsed': '確認(自{n}瓶移除)',
+    'traitMgr.itemCount': '{n} 瓶',
+    'traitMgr.note': '可自由新增、改名或刪除副分類／特性標籤；刪除已標記的特性時僅移除該標籤，不會刪除任何墨水。',
+    'traitMgr.empty': '目前沒有特性標籤，可由上方新增或點下方按鈕恢復預設項目。',
+    'traitMgr.errEmpty': '請輸入特性名稱',
+    'traitMgr.errDup': '特性「{name}」已存在',
+    'traitMgr.toastAdded': '已新增特性「{name}」',
+    'traitMgr.toastRenamed': '已更新特性「{name}」',
+    'traitMgr.toastDeleted': '已刪除特性「{name}」',
+    'traitMgr.toastDeletedRemoved': '已刪除「{name}」，並自 {n} 瓶墨水移除此標籤',
+    'traitMgr.toastRestored': '已恢復預設特性標籤',
 
     // Ink Color Family Manager
     'colorMgr.title': '管理墨水色系',
@@ -335,7 +360,7 @@ const MESSAGES = {
     'data.importDesc': '選擇先前匯出的 .json 檔案（完全向下相容舊版備份），可選擇「合併匯入」或「覆蓋目前資料」。',
     'data.btnPickFile': '選擇 JSON 檔案',
     'data.previewFile': '已讀取備份檔：',
-    'data.previewSummary': '包含 {inks} 瓶墨水、{pens} 支鋼筆、{papers} 本紙本、{hold} 筆暫緩、{archived} 件已封存、{logs} 筆消耗紀錄',
+    'data.previewSummary': '包含 {inks} 瓶墨水、{traits} 種特性、{pens} 支鋼筆、{papers} 本紙本、{hold} 筆暫緩、{archived} 件已封存、{logs} 筆消耗紀錄',
     'data.previewExportedAt': '（匯出於 {time}）',
     'data.btnMerge': '合併匯入（保留現有）',
     'data.btnReplace': '覆蓋目前資料',
@@ -378,6 +403,7 @@ const MESSAGES = {
     'modal.inkName': '墨水名稱',
     'modal.inkNamePlaceholder': '例如：月夜 Tsuki-yo',
     'modal.family': '色系分類',
+    'modal.traitsLabel': '墨水特性（可複選，選填）',
     'modal.capacityMl': '原瓶容量（ml）',
     'modal.remainingPct': '剩餘百分比',
     'modal.remainingApprox': '約剩 {ml} ml',
@@ -537,6 +563,10 @@ const MESSAGES = {
     'family.black': '黑・灰色系',
     'family.other': '其他色系',
 
+    // Ink Traits (Sub-Categories / Characteristics)
+    'trait.sheen_chroma': 'Sheen / 层析',
+    'trait.waterproof': '防水',
+
     // Paper Sizes, Layouts & Types
     'paper.size.A4': 'A4',
     'paper.size.A5': 'A5',
@@ -585,6 +615,27 @@ const MESSAGES = {
     'inv.confirmDeleteBtn': '确认删除',
     'inv.toastDeleted': '已删除「{name}」',
     'inv.manageColors': '管理色系',
+    'inv.filterTraitLabel': '特性',
+    'inv.manageTraits': '管理特性',
+
+    // Ink Trait Manager
+    'traitMgr.title': '管理墨水特性',
+    'traitMgr.phName': '新增特性，例如：金粉 / Shimmer、快干、变色',
+    'traitMgr.btnAdd': '新增',
+    'traitMgr.btnRename': '改名',
+    'traitMgr.btnDelete': '删除',
+    'traitMgr.btnRestoreDefaults': '恢复默认（Sheen / 层析、防水）',
+    'traitMgr.confirmDeleteUsed': '确认(从{n}瓶移除)',
+    'traitMgr.itemCount': '{n} 瓶',
+    'traitMgr.note': '可自由新增、改名或删除副分类／特性标签；删除已标记的特性时仅移除该标签，不会删除任何墨水。',
+    'traitMgr.empty': '目前没有特性标签，可由上方新增或点下方按钮恢复默认项目。',
+    'traitMgr.errEmpty': '请输入特性名称',
+    'traitMgr.errDup': '特性「{name}」已存在',
+    'traitMgr.toastAdded': '已新增特性「{name}」',
+    'traitMgr.toastRenamed': '已更新特性「{name}」',
+    'traitMgr.toastDeleted': '已删除特性「{name}」',
+    'traitMgr.toastDeletedRemoved': '已删除「{name}」，并从 {n} 瓶墨水移除此标签',
+    'traitMgr.toastRestored': '已恢复默认特性标签',
 
     // Ink Color Family Manager
     'colorMgr.title': '管理墨水色系',
@@ -820,7 +871,7 @@ const MESSAGES = {
     'data.importDesc': '选择先前导出的 .json 文件（完全向下兼容旧版备份），可选择「合并导入」或「覆盖当前数据」。',
     'data.btnPickFile': '选择 JSON 文件',
     'data.previewFile': '已读取备份文件：',
-    'data.previewSummary': '包含 {inks} 瓶墨水、{pens} 支钢笔、{papers} 本纸本、{hold} 条暂缓、{archived} 件已封存、{logs} 条消耗记录',
+    'data.previewSummary': '包含 {inks} 瓶墨水、{traits} 种特性、{pens} 支钢笔、{papers} 本纸本、{hold} 条暂缓、{archived} 件已封存、{logs} 条消耗记录',
     'data.previewExportedAt': '（导出于 {time}）',
     'data.btnMerge': '合并导入（保留现有）',
     'data.btnReplace': '覆盖当前数据',
@@ -863,6 +914,7 @@ const MESSAGES = {
     'modal.inkName': '墨水名称',
     'modal.inkNamePlaceholder': '例如：月夜 Tsuki-yo',
     'modal.family': '色系分类',
+    'modal.traitsLabel': '墨水特性（可多选，选填）',
     'modal.capacityMl': '原瓶容量（ml）',
     'modal.remainingPct': '剩余百分比',
     'modal.remainingApprox': '约剩 {ml} ml',
@@ -1022,6 +1074,10 @@ const MESSAGES = {
     'family.black': 'Black / Gray',
     'family.other': 'Other',
 
+    // Ink Traits (Sub-Categories / Characteristics)
+    'trait.sheen_chroma': 'Sheen / Chromatography',
+    'trait.waterproof': 'Waterproof',
+
     // Paper Sizes, Layouts & Types
     'paper.size.A4': 'A4',
     'paper.size.A5': 'A5',
@@ -1070,6 +1126,27 @@ const MESSAGES = {
     'inv.confirmDeleteBtn': 'Delete',
     'inv.toastDeleted': 'Deleted "{name}"',
     'inv.manageColors': 'Manage Colors',
+    'inv.filterTraitLabel': 'Trait',
+    'inv.manageTraits': 'Manage Traits',
+
+    // Ink Trait Manager
+    'traitMgr.title': 'Manage Ink Traits',
+    'traitMgr.phName': 'Add trait, e.g. Shimmer, Fast-Dry, Shading',
+    'traitMgr.btnAdd': 'Add',
+    'traitMgr.btnRename': 'Rename',
+    'traitMgr.btnDelete': 'Delete',
+    'traitMgr.btnRestoreDefaults': 'Restore Defaults (Sheen / Waterproof)',
+    'traitMgr.confirmDeleteUsed': 'Confirm (remove from {n})',
+    'traitMgr.itemCount': '{n}',
+    'traitMgr.note': 'Add, rename, or delete ink trait tags. Deleting a tag only removes it from tagged inks without deleting any ink.',
+    'traitMgr.empty': 'No trait tags yet. Add one above or restore the default traits below.',
+    'traitMgr.errEmpty': 'Please enter a trait name',
+    'traitMgr.errDup': 'Trait "{name}" already exists',
+    'traitMgr.toastAdded': 'Added trait "{name}"',
+    'traitMgr.toastRenamed': 'Updated trait "{name}"',
+    'traitMgr.toastDeleted': 'Deleted trait "{name}"',
+    'traitMgr.toastDeletedRemoved': 'Deleted "{name}" and removed it from {n} ink(s)',
+    'traitMgr.toastRestored': 'Default ink traits restored',
 
     // Ink Color Family Manager
     'colorMgr.title': 'Manage Color Families',
@@ -1305,7 +1382,7 @@ const MESSAGES = {
     'data.importDesc': 'Select a previously exported .json file (fully backwards-compatible with older backups) to merge or replace current data.',
     'data.btnPickFile': 'Choose JSON File',
     'data.previewFile': 'Loaded file:',
-    'data.previewSummary': '{inks} inks, {pens} pens, {papers} pads, {hold} hold, {archived} finished, {logs} usage logs',
+    'data.previewSummary': '{inks} inks, {traits} traits, {pens} pens, {papers} pads, {hold} hold, {archived} finished, {logs} usage logs',
     'data.previewExportedAt': ' (exported {time})',
     'data.btnMerge': 'Merge (Keep Existing)',
     'data.btnReplace': 'Replace Current Data',
@@ -1348,6 +1425,7 @@ const MESSAGES = {
     'modal.inkName': 'Ink Name',
     'modal.inkNamePlaceholder': 'e.g. Tsuki-yo',
     'modal.family': 'Color Family',
+    'modal.traitsLabel': 'Ink Traits (optional, multi-select)',
     'modal.capacityMl': 'Bottle Size (ml)',
     'modal.remainingPct': 'Remaining %',
     'modal.remainingApprox': '~{ml} ml left',
@@ -1514,6 +1592,14 @@ export function getFamilyLabel(familyId, colorsList = null) {
   const key = `family.${familyId}`;
   const val = t(key);
   return val === key ? (familyId || t('common.unclassified')) : val;
+}
+
+export function getInkTraitLabel(traitId, traitsList = null) {
+  const custom = findCustomTagName(traitsList, traitId);
+  if (custom) return custom;
+  const key = `trait.${traitId}`;
+  const val = t(key);
+  return val === key ? (traitId || '') : val;
 }
 
 function findCustomTagName(tagsList, id) {

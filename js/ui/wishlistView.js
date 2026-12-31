@@ -1,6 +1,6 @@
 // Hold List View: Neutral 30-Day Hold Timer & Automatic Same-Family Owned Ink Comparison
 import { COOLDOWN_DAYS, ICONS } from '../constants.js';
-import { getFamilyLabel, t } from '../i18n.js';
+import { getFamilyLabel, getInkTraitLabel, t } from '../i18n.js';
 import {
   extendWishlistCooldown,
   extinguishWishlistItem,
@@ -118,8 +118,13 @@ export function renderWishlistView(container) {
 }
 
 function renderWishCard({ item, status }) {
-  const { inkColors = [] } = getState();
+  const { inkColors = [], inkTraits = [] } = getState();
   const familyLabel = getFamilyLabel(item.family, inkColors);
+  const traitBadgesHtml = (item.traits || [])
+    .map((tid) => getInkTraitLabel(tid, inkTraits))
+    .filter(Boolean)
+    .map((label) => `<span class="tag tag-trait">${escapeHtml(label)}</span>`)
+    .join('');
   const countdownText = status.isReady
     ? t('hold.countdownReady', { days: COOLDOWN_DAYS })
     : status.remainingDays <= 1 && status.remainingHours < 24
@@ -141,6 +146,7 @@ function renderWishCard({ item, status }) {
             </div>
             <div class="ink-badges">
               <span class="tag">${escapeHtml(familyLabel)}</span>
+              ${traitBadgesHtml}
               <span class="tag ${status.isReady ? 'tag-ready' : 'tag-cooldown'}">
                 ${escapeHtml(status.isReady ? t('hold.badgeReady') : t('hold.badgeHolding'))}
               </span>

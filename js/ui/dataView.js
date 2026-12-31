@@ -12,7 +12,7 @@ import {
   importBackupData,
   loadSampleDataset
 } from '../store.js';
-import { openConfirmModal, openInkColorsModal, openPaperCategoriesModal } from './inkModal.js';
+import { openConfirmModal, openInkColorsModal, openInkTraitsModal, openPaperCategoriesModal } from './inkModal.js';
 import { escapeHtml, showToast } from './toast.js';
 
 let pendingImport = null;
@@ -54,6 +54,7 @@ export function renderDataView(container) {
           ${escapeHtml(
             t('data.previewSummary', {
               inks: pendingImport.summary.inkCount,
+              traits: pendingImport.summary.traitCount ?? 0,
               pens: pendingImport.summary.penCount,
               papers: pendingImport.summary.paperCount,
               hold: pendingImport.summary.wishlistCount,
@@ -136,6 +137,10 @@ export function renderDataView(container) {
           ${ICONS.sliders}
           <span>${escapeHtml(t('inv.manageColors'))}</span>
         </button>
+        <button type="button" class="btn btn-secondary btn-sm" data-action="manage-ink-traits">
+          ${ICONS.sliders}
+          <span>${escapeHtml(t('inv.manageTraits'))}</span>
+        </button>
         <button type="button" class="btn btn-secondary btn-sm" data-action="manage-paper-cats">
           ${ICONS.sliders}
           <span>${escapeHtml(t('papers.manageCats'))}</span>
@@ -157,6 +162,11 @@ function bindDataEvents(container) {
   const manageColorsBtn = container.querySelector('[data-action="manage-ink-colors"]');
   if (manageColorsBtn) {
     manageColorsBtn.addEventListener('click', () => openInkColorsModal());
+  }
+
+  const manageTraitsBtn = container.querySelector('[data-action="manage-ink-traits"]');
+  if (manageTraitsBtn) {
+    manageTraitsBtn.addEventListener('click', () => openInkTraitsModal());
   }
 
   const manageCatsBtn = container.querySelector('[data-action="manage-paper-cats"]');

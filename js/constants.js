@@ -1,7 +1,7 @@
 // Constants, Color Families, Paper Sizes/Layouts/Types, 2D Monochrome Silhouettes, and Sample Data
 
 export const STORAGE_KEY = 'ink_ledger_v1';
-export const BACKUP_VERSION = 6;
+export const BACKUP_VERSION = 7;
 export const COOLDOWN_DAYS = 30;
 export const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
@@ -22,6 +22,9 @@ export const DEFAULT_INK_COLORS = COLOR_FAMILIES.map((f) => ({
   name: null,
   hex: f.dot
 }));
+
+export const INK_TRAITS = ['sheen_chroma', 'waterproof'];
+export const DEFAULT_INK_TRAITS = INK_TRAITS.map((id) => ({ id, name: null }));
 
 export const ACHIEVEMENT_DIFFICULTIES = ['easy', 'normal', 'long'];
 
@@ -146,6 +149,7 @@ export function createSampleData() {
         brand: 'Pilot 色彩雫',
         name: '月夜 Tsuki-yo',
         family: 'blue-black',
+        traits: ['sheen_chroma'],
         hex: '#22495A',
         capacityMl: 50,
         remainingMl: 36,
@@ -304,6 +308,7 @@ export function createSampleData() {
         brand: 'Sailor 寫樂',
         name: '蒼墨 Souboku',
         family: 'blue-black',
+        traits: ['waterproof'],
         hex: '#284C5E',
         note: '防水顏料墨水，先留待 30 天後再決定。',
         createdAt: now - 8 * day,
@@ -383,6 +388,7 @@ export function createSampleData() {
         brand: 'Sailor 寫樂',
         name: '極黑 Kiwaguro',
         family: 'black',
+        traits: ['waterproof'],
         hex: '#232528',
         capacityMl: 50,
         archivedAt: new Date(now - 12 * day).toISOString()

@@ -1,5 +1,5 @@
 // Modals: Inking (Auto-Deduct), Pen, Paper, Tag Managers, Custom Achievement, Ink, Hold List, Promote, Confirm
-import { ACHIEVEMENT_METRICS, COOLDOWN_DAYS, ICONS } from '../constants.js';
+import { ACHIEVEMENT_METRICS, COOLDOWN_DAYS, DEFAULT_INK_TRAITS, ICONS } from '../constants.js';
 import {
   extractColorsFromFile,
   normalizeHex,
@@ -7,6 +7,7 @@ import {
 } from '../colorExtractor.js';
 import {
   getFamilyLabel,
+  getInkTraitLabel,
   getPaperLayoutLabel,
   getPaperSizeLabel,
   getPaperTypeLabel,
@@ -16,11 +17,13 @@ import {
   addCustomAchievement,
   addInk,
   addInkColor,
+  addInkTrait,
   addPaper,
   addPaperTag,
   addPen,
   addWishlistItem,
   deleteInkColor,
+  deleteInkTrait,
   deletePaperTag,
   formatMl,
   formatPenDisplayName,
@@ -30,7 +33,9 @@ import {
   promoteWishlistToInventory,
   recordInking,
   renameInkColor,
+  renameInkTrait,
   renamePaperTag,
+  restoreDefaultInkTraits,
   updateCustomAchievement,
   updateInk,
   updatePaper,
@@ -218,6 +223,29 @@ function renderFamilyOptions(selectedId) {
   return inkColors.map(
     (f) => `<option value="${escapeHtml(f.id)}" ${f.id === selectedId ? 'selected' : ''}>${escapeHtml(getFamilyLabel(f.id, inkColors))}</option>`
   ).join('');
+}
+
+function renderTraitPickerSection(selectedTraits = []) {
+  const { inkTraits = [] } = getState();
+  if (inkTraits.length === 0) return '';
+  const selectedSet = new Set(Array.isArray(selectedTraits) ? selectedTraits : []);
+  return `
+    <div class="form-field">
+      <span class="form-label">${escapeHtml(t('modal.traitsLabel'))}</span>
+      <div class="trait-picker" role="group" aria-label="${escapeHtml(t('modal.traitsLabel'))}">
+        ${inkTraits.map((tr) => `
+          <label class="trait-toggle">
+            <input type="checkbox" name="inkTraits" value="${escapeHtml(tr.id)}" ${selectedSet.has(tr.id) ? 'checked' : ''}>
+            <span>${escapeHtml(getInkTraitLabel(tr.id, inkTraits))}</span>
+          </label>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function readSelectedTraits(sheet) {
+  return Array.from(sheet.querySelectorAll('input[name="inkTraits"]:checked')).map((el) => el.value);
 }
 
 /* ---------- 1. Record Inking Modal ---------- */
@@ -1132,6 +1160,164 @@ export function openInkColorsModal() {
   renderRows();
 }
 
+/* ---------- 3C-2. Ink Traits Manager Modal ---------- */
+
+export function openInkTraitsModal() {
+  let confirmDeleteId = null;
+
+  openModalShell(`
+    <div class="modal-header">
+      <h2 class="modal-title" id="modal-title">${escapeHtml(t('traitMgr.title'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
+    </div>
+
+    <div class="modal-body">
+      <form class="tag-mgr-add" id="trait-mgr-add-form" autocomplete="off">
+        <input type="text" id="trait-mgr-new-input" class="input-field" maxlength="30" placeholder="${escapeHtml(t('traitMgr.phName'))}">
+        <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('traitMgr.btnAdd'))}</button>
+      </form>
+
+      <p class="form-hint" style="margin:0;">${escapeHtml(t('traitMgr.note'))}</p>
+
+      <div class="tag-mgr-list" id="trait-mgr-list"></div>
+
+      <div id="trait-mgr-restore-wrap" hidden>
+        <button type="button" class="btn btn-secondary btn-xs" id="trait-mgr-restore-btn">
+          ${escapeHtml(t('traitMgr.btnRestoreDefaults'))}
+        </button>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary btn-sm" data-close-modal>${escapeHtml(t('common.close'))}</button>
+    </div>
+  `);
+
+  const { sheet } = getModalElements();
+  const addForm = sheet.querySelector('#trait-mgr-add-form');
+  const newInput = sheet.querySelector('#trait-mgr-new-input');
+  const listEl = sheet.querySelector('#trait-mgr-list');
+  const restoreWrap = sheet.querySelector('#trait-mgr-restore-wrap');
+  const restoreBtn = sheet.querySelector('#trait-mgr-restore-btn');
+
+  function renderRows() {
+    const st = getState();
+    const traits = st.inkTraits || [];
+    const inks = st.inks || [];
+
+    const existingIds = new Set(traits.map((tr) => tr.id));
+    const missingDefault = DEFAULT_INK_TRAITS.some((d) => !existingIds.has(d.id));
+    if (restoreWrap) restoreWrap.hidden = !missingDefault;
+
+    listEl.innerHTML = '';
+    if (traits.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'panel-desc';
+      p.textContent = t('traitMgr.empty');
+      listEl.appendChild(p);
+      return;
+    }
+
+    traits.forEach((tr) => {
+      const label = getInkTraitLabel(tr.id, traits);
+      const count = inks.filter((i) => Array.isArray(i.traits) && i.traits.includes(tr.id)).length;
+
+      const row = document.createElement('div');
+      row.className = 'tag-mgr-row';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'tag-mgr-input';
+      input.maxLength = 30;
+      input.value = label;
+      input.setAttribute('aria-label', label);
+
+      const countEl = document.createElement('span');
+      countEl.className = 'tag-mgr-count';
+      countEl.textContent = t('traitMgr.itemCount', { n: count });
+
+      const commitRename = () => {
+        const res = renameInkTrait(tr.id, input.value);
+        if (!res.ok) {
+          showToast(res.error);
+          input.value = label;
+        } else if (!res.unchanged) {
+          showToast(t('traitMgr.toastRenamed', { name: res.trait.name }));
+          renderRows();
+        }
+      };
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitRename();
+        }
+      });
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'btn btn-secondary btn-xs';
+      renameBtn.textContent = t('traitMgr.btnRename');
+      renameBtn.addEventListener('click', commitRename);
+
+      const isConfirming = confirmDeleteId === tr.id;
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = `btn btn-xs ${isConfirming ? 'btn-danger' : 'btn-ghost'}`;
+      delBtn.textContent = isConfirming && count > 0
+        ? t('traitMgr.confirmDeleteUsed', { n: count })
+        : t('traitMgr.btnDelete');
+      delBtn.addEventListener('click', () => {
+        if (count > 0 && confirmDeleteId !== tr.id) {
+          confirmDeleteId = tr.id;
+          renderRows();
+          return;
+        }
+        confirmDeleteId = null;
+        const res = deleteInkTrait(tr.id);
+        if (!res.ok) {
+          showToast(res.error);
+          return;
+        }
+        if (res.removedCount > 0) {
+          showToast(t('traitMgr.toastDeletedRemoved', { name: res.deletedLabel, n: res.removedCount }));
+        } else {
+          showToast(t('traitMgr.toastDeleted', { name: res.deletedLabel }));
+        }
+        renderRows();
+      });
+
+      row.append(input, countEl, renameBtn, delBtn);
+      listEl.appendChild(row);
+    });
+  }
+
+  addForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    confirmDeleteId = null;
+    const res = addInkTrait(newInput.value);
+    if (!res.ok) {
+      showToast(res.error);
+      newInput.focus();
+      return;
+    }
+    newInput.value = '';
+    showToast(t('traitMgr.toastAdded', { name: res.trait.name }));
+    renderRows();
+    newInput.focus();
+  });
+
+  if (restoreBtn) {
+    restoreBtn.addEventListener('click', () => {
+      restoreDefaultInkTraits();
+      showToast(t('traitMgr.toastRestored'));
+      renderRows();
+    });
+  }
+
+  renderRows();
+}
+
 /* ---------- 3D. Add / Edit Custom Achievement Modal ---------- */
 
 export function openCustomAchievementModal(existingAch = null) {
@@ -1260,6 +1446,8 @@ export function openInkModal(existingInk = null) {
           <input type="number" id="field-capacity" name="capacityMl" class="input-field" min="1" max="1000" step="0.5" required value="${escapeHtml(initial.capacityMl)}">
         </div>
       </div>
+
+      ${renderTraitPickerSection(initial.traits || [])}
 
       <div class="form-field">
         <div class="form-label">
@@ -1408,6 +1596,7 @@ export function openInkModal(existingInk = null) {
       brand: sheet.querySelector('#field-brand').value,
       name: sheet.querySelector('#field-name').value,
       family: sheet.querySelector('#field-family').value,
+      traits: readSelectedTraits(sheet),
       hex,
       capacityMl: Number(capInput.value),
       isInked: inkedCheck.checked,
@@ -1499,6 +1688,8 @@ export function openWishlistModal() {
         </select>
       </div>
 
+      ${renderTraitPickerSection([])}
+
       <div id="live-compare-mount">
         ${renderSameFamilyCompareHtml(defaultFamily, defaultHex)}
       </div>
@@ -1546,6 +1737,7 @@ export function openWishlistModal() {
       brand: sheet.querySelector('#field-brand').value,
       name: sheet.querySelector('#field-name').value,
       family: familySelect.value,
+      traits: readSelectedTraits(sheet),
       hex,
       note: sheet.querySelector('#field-note').value
     });

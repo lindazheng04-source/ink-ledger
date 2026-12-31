@@ -1,6 +1,6 @@
-// Inventory View: Ink Stock, Custom Color-Family Filtering, Anti-Misclick Archive, & Weekly Digest Banner
+// Inventory View: Ink Stock, Custom Color-Family & Trait Filtering, Anti-Misclick Archive, & Weekly Digest Banner
 import { ICONS } from '../constants.js';
-import { getFamilyLabel, t } from '../i18n.js';
+import { getFamilyLabel, getInkTraitLabel, t } from '../i18n.js';
 import {
   acknowledgeDigest,
   archiveFinishedInk,
@@ -15,16 +15,23 @@ import {
   loadSampleDataset,
   uninkAllPensForInk
 } from '../store.js';
-import { openConfirmModal, openInkColorsModal, openInkModal, openInkingModal } from './inkModal.js';
+import {
+  openConfirmModal,
+  openInkColorsModal,
+  openInkModal,
+  openInkTraitsModal,
+  openInkingModal
+} from './inkModal.js';
 import { escapeHtml, showToast } from './toast.js';
 
 const viewState = {
   familyFilter: 'all', // 'all' | 'inked' | familyId
+  traitFilter: 'all',  // 'all' | traitId
   searchQuery: ''
 };
 
 export function renderInventoryView(container) {
-  const { inks, inkColors = [] } = getState();
+  const { inks, inkColors = [], inkTraits = [] } = getState();
   if (
     viewState.familyFilter !== 'all' &&
     viewState.familyFilter !== 'inked' &&
@@ -32,13 +39,23 @@ export function renderInventoryView(container) {
   ) {
     viewState.familyFilter = 'all';
   }
+  if (
+    viewState.traitFilter !== 'all' &&
+    !inkTraits.some((tr) => tr.id === viewState.traitFilter)
+  ) {
+    viewState.traitFilter = 'all';
+  }
   const stats = getInventoryStats();
   const digest7 = getConsumptionDigest(7);
   const showDigestBanner = digest7.hasActivity && !isDigestAcknowledged(7);
 
   const familyCounts = {};
+  const traitCounts = {};
   for (const ink of inks) {
     familyCounts[ink.family] = (familyCounts[ink.family] || 0) + 1;
+    for (const tid of ink.traits || []) {
+      traitCounts[tid] = (traitCounts[tid] || 0) + 1;
+    }
   }
 
   const q = viewState.searchQuery.trim().toLowerCase();
@@ -54,9 +71,16 @@ export function renderInventoryView(container) {
     ) {
       return false;
     }
+    if (
+      viewState.traitFilter !== 'all' &&
+      !(Array.isArray(ink.traits) && ink.traits.includes(viewState.traitFilter))
+    ) {
+      return false;
+    }
     if (q) {
       const penNames = pensUsing.map(formatPenDisplayName).join(' ');
-      const hay = `${ink.brand} ${ink.name} ${ink.note} ${ink.hex} ${penNames}`.toLowerCase();
+      const traitNames = (ink.traits || []).map((tid) => getInkTraitLabel(tid, inkTraits)).join(' ');
+      const hay = `${ink.brand} ${ink.name} ${ink.note} ${ink.hex} ${penNames} ${traitNames}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -84,6 +108,24 @@ export function renderInventoryView(container) {
     `<button type="button" class="pill-manage" id="manage-ink-colors-btn" data-action="manage-ink-colors">
       ${ICONS.sliders}
       <span>${escapeHtml(t('inv.manageColors'))}</span>
+    </button>`
+  ].join('');
+
+  const traitPillsHtml = [
+    `<button type="button" class="pill ${viewState.traitFilter === 'all' ? 'is-active' : ''}" data-trait-filter="all">
+      <span>${escapeHtml(t('common.all'))}</span>
+    </button>`,
+    ...inkTraits.map((tr) => {
+      const count = traitCounts[tr.id] || 0;
+      const isActive = viewState.traitFilter === tr.id;
+      return `<button type="button" class="pill ${isActive ? 'is-active' : ''}" data-trait-filter="${escapeHtml(tr.id)}">
+        <span>${escapeHtml(getInkTraitLabel(tr.id, inkTraits))}</span>
+        <span class="pill-count">${count}</span>
+      </button>`;
+    }),
+    `<button type="button" class="pill-manage" id="manage-ink-traits-btn" data-action="manage-ink-traits">
+      ${ICONS.sliders}
+      <span>${escapeHtml(t('inv.manageTraits'))}</span>
     </button>`
   ].join('');
 
@@ -115,7 +157,7 @@ export function renderInventoryView(container) {
       </div>
     `;
   } else {
-    listHtml = `<div class="card-list">${filtered.map((ink) => renderInkCard(ink, inkColors)).join('')}</div>`;
+    listHtml = `<div class="card-list">${filtered.map((ink) => renderInkCard(ink, inkColors, inkTraits)).join('')}</div>`;
   }
 
   const digestBannerHtml = showDigestBanner
@@ -172,6 +214,10 @@ export function renderInventoryView(container) {
       <div class="filter-pills" role="group">
         ${pillsHtml}
       </div>
+      <div class="filter-group" role="group" aria-label="${escapeHtml(t('inv.filterTraitLabel'))}">
+        <span class="filter-group-label">${escapeHtml(t('inv.filterTraitLabel'))}</span>
+        ${traitPillsHtml}
+      </div>
     </div>
 
     ${listHtml}
@@ -180,8 +226,13 @@ export function renderInventoryView(container) {
   bindInventoryEvents(container);
 }
 
-function renderInkCard(ink, inkColors) {
+function renderInkCard(ink, inkColors, inkTraits) {
   const familyLabel = getFamilyLabel(ink.family, inkColors);
+  const traitBadgesHtml = (ink.traits || [])
+    .map((tid) => getInkTraitLabel(tid, inkTraits))
+    .filter(Boolean)
+    .map((label) => `<span class="tag tag-trait">${escapeHtml(label)}</span>`)
+    .join('');
   const pensUsing = getPensUsingInk(ink.id);
   const isCurrentlyInked = ink.isInked || pensUsing.length > 0;
   const remainingMl = Number.isFinite(Number(ink.remainingMl))
@@ -221,6 +272,7 @@ function renderInkCard(ink, inkColors) {
           </div>
           <div class="ink-badges">
             <span class="tag">${escapeHtml(familyLabel)}</span>
+            ${traitBadgesHtml}
             ${
               isCurrentlyInked
                 ? `<span class="tag tag-inked">${ICONS.nib}<span>${escapeHtml(t('inv.badgeInked'))}</span></span>`
@@ -314,8 +366,19 @@ function bindInventoryEvents(container) {
     });
   });
 
+  container.querySelectorAll('[data-trait-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      viewState.traitFilter = btn.dataset.traitFilter;
+      renderInventoryView(container);
+    });
+  });
+
   container.querySelectorAll('[data-action="manage-ink-colors"]').forEach((btn) => {
     btn.addEventListener('click', () => openInkColorsModal());
+  });
+
+  container.querySelectorAll('[data-action="manage-ink-traits"]').forEach((btn) => {
+    btn.addEventListener('click', () => openInkTraitsModal());
   });
 
   const addFirst = container.querySelector('[data-action="add-first-ink"]');
@@ -335,6 +398,7 @@ function bindInventoryEvents(container) {
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
       viewState.familyFilter = 'all';
+      viewState.traitFilter = 'all';
       viewState.searchQuery = '';
       renderInventoryView(container);
     });
