@@ -1184,7 +1184,7 @@ export function openCustomAchievementModal(existingAch = null) {
   const syncStep = () => {
     const isMl = metricSel.value === 'ink_ml';
     targetInput.min = isMl ? '0.1' : '1';
-    targetInput.step = isMl ? '0.5' : '1';
+    targetInput.step = isMl ? 'any' : '1';
   };
   metricSel.addEventListener('change', syncStep);
   syncStep();
