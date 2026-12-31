@@ -1,5 +1,5 @@
 // Achievements View: 7d/30d Consumption Digest, 2D Monochrome Milestone Badges, Hall of Finished, & Usage Log
-import { ICONS } from '../constants.js';
+import { ACHIEVEMENT_DIFFICULTIES, ICONS } from '../constants.js';
 import {
   getPaperLayoutLabel,
   getPaperSizeLabel,
@@ -8,14 +8,21 @@ import {
 } from '../i18n.js';
 import {
   acknowledgeDigest,
+  deleteCustomAchievement,
   formatMl,
   getConsumptionDigest,
+  getEvaluatedCustomAchievements,
   getMilestoneBadges,
   getState,
-  isDigestAcknowledged
+  isDigestAcknowledged,
+  setAchievementDifficulty
 } from '../store.js';
-import { openItemHistoryModal } from './inkModal.js';
-import { escapeHtml } from './toast.js';
+import {
+  openConfirmModal,
+  openCustomAchievementModal,
+  openItemHistoryModal
+} from './inkModal.js';
+import { escapeHtml, showToast } from './toast.js';
 
 const viewState = {
   periodDays: 7,   // 7 | 30
@@ -41,6 +48,7 @@ export function renderAchievementsView(container) {
   const {
     archivedItems = [],
     consumptionLogs = [],
+    achievementDifficulty = 'normal',
     paperSizes = [],
     paperLayouts = [],
     paperMaterials = []
@@ -49,6 +57,7 @@ export function renderAchievementsView(container) {
   const digest = getConsumptionDigest(days);
   const acked = isDigestAcknowledged(days);
   const badges = getMilestoneBadges();
+  const customAchs = getEvaluatedCustomAchievements();
 
   const finishedInks = archivedItems.filter((a) => a.category === 'ink');
   const finishedPapers = archivedItems.filter((a) => a.category === 'paper');
@@ -127,11 +136,19 @@ export function renderAchievementsView(container) {
       </div>
     </section>
 
-    <!-- Pure 2D Monochrome Milestone Badges -->
+    <!-- Pure 2D Monochrome Milestone Badges + Difficulty Switcher -->
     <section class="hall-block" aria-label="${escapeHtml(t('ach.badgesTitle'))}">
       <h2 class="section-heading">
-        <span>${escapeHtml(t('ach.badgesTitle'))}</span>
-        <span class="form-hint">${badges.filter((b) => b.unlocked).length} / ${badges.length}</span>
+        <span>${escapeHtml(t('ach.badgesTitle'))} <span class="form-hint">${badges.filter((b) => b.unlocked).length} / ${badges.length}</span></span>
+        <div class="digest-toggle" role="tablist" aria-label="${escapeHtml(t('ach.badgesTitle'))}">
+          ${ACHIEVEMENT_DIFFICULTIES.map(
+            (d) => `
+              <button type="button" class="digest-toggle-btn ${achievementDifficulty === d ? 'is-active' : ''}" data-ach-diff="${d}">
+                ${escapeHtml(t(`ach.diff.${d}`))}
+              </button>
+            `
+          ).join('')}
+        </div>
       </h2>
       <div class="badge-grid">
         ${badges
@@ -145,12 +162,28 @@ export function renderAchievementsView(container) {
               </span>
             </div>
             <h3 class="badge-title">${escapeHtml(t(`ach.badge.${b.id}.title`))}</h3>
-            <p class="badge-desc">${escapeHtml(t(`ach.badge.${b.id}.desc`))}</p>
+            <p class="badge-desc">${escapeHtml(t(`ach.badge.${b.id}.desc`, b.params))}</p>
           </div>
         `
           )
           .join('')}
       </div>
+    </section>
+
+    <!-- Custom Achievements -->
+    <section class="hall-block" aria-label="${escapeHtml(t('customAch.sectionTitle'))}">
+      <h2 class="section-heading">
+        <span>${escapeHtml(t('customAch.sectionTitle'))} <span class="form-hint">${customAchs.filter((a) => a.unlocked).length} / ${customAchs.length}</span></span>
+        <button type="button" class="btn btn-xs btn-secondary" id="add-custom-ach-btn" data-action="add-custom-ach">
+          ${ICONS.plus}
+          <span>${escapeHtml(t('customAch.btnAdd'))}</span>
+        </button>
+      </h2>
+      ${
+        customAchs.length === 0
+          ? `<p class="panel-desc">${escapeHtml(t('customAch.emptyDesc'))}</p>`
+          : `<div class="card-list">${customAchs.map(renderCustomAchCard).join('')}</div>`
+      }
     </section>
 
     <!-- Hall of Finished: Inks & Papers -->
@@ -204,6 +237,45 @@ export function renderAchievementsView(container) {
   `;
 
   bindAchievementsEvents(container);
+}
+
+function renderCustomAchCard(ach) {
+  const unit = t(`customAch.unit.${ach.metric}`);
+  const curText = ach.metric === 'ink_ml' ? formatMl(ach.current) : String(ach.current);
+  const tgtText = ach.metric === 'ink_ml' ? formatMl(ach.target) : String(ach.target);
+  const statusBadge = ach.unlocked
+    ? `<span class="tag tag-inked">${escapeHtml(t('ach.badgeUnlocked'))}${ach.achievedAt ? ` · ${formatDateYmd(ach.achievedAt)}` : ''}</span>`
+    : `<span class="tag">${escapeHtml(t('customAch.inProgress'))}</span>`;
+
+  return `
+    <article class="custom-ach-card ${ach.unlocked ? 'is-unlocked' : ''}" data-cach-id="${escapeHtml(ach.id)}">
+      <div class="custom-ach-top">
+        <div>
+          <h3 class="custom-ach-title">${escapeHtml(ach.title)}</h3>
+          <span class="custom-ach-metric">${escapeHtml(t(`customAch.metric.${ach.metric}`))}</span>
+        </div>
+        ${statusBadge}
+      </div>
+
+      <div class="meter-row">
+        <div class="meter-meta">
+          <span>${escapeHtml(curText)} / ${escapeHtml(tgtText)} ${escapeHtml(unit)}</span>
+          <span>${ach.pct}%</span>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill" style="width:${ach.pct}%;background-color:${ach.unlocked ? 'var(--accent-primary)' : 'var(--ink-secondary)'};"></div>
+        </div>
+      </div>
+
+      <div class="custom-ach-actions">
+        <span class="form-hint">${ach.unlocked && ach.achievedAt ? escapeHtml(t('customAch.achievedOn', { date: formatDateYmd(ach.achievedAt) })) : ''}</span>
+        <div class="panel-actions" style="padding-top:0;">
+          <button type="button" class="btn btn-xs btn-ghost" data-action="edit-custom-ach" data-id="${escapeHtml(ach.id)}">${escapeHtml(t('common.edit'))}</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="delete-custom-ach" data-id="${escapeHtml(ach.id)}" style="color:var(--accent-danger);">${escapeHtml(t('common.delete'))}</button>
+        </div>
+      </div>
+    </article>
+  `;
 }
 
 function renderFinishedInkCard(item) {
@@ -288,6 +360,41 @@ function bindAchievementsEvents(container) {
       acknowledgeDigest(viewState.periodDays);
     });
   }
+
+  container.querySelectorAll('[data-ach-diff]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setAchievementDifficulty(btn.dataset.achDiff);
+    });
+  });
+
+  const addCustomBtn = container.querySelector('[data-action="add-custom-ach"]');
+  if (addCustomBtn) {
+    addCustomBtn.addEventListener('click', () => openCustomAchievementModal(null));
+  }
+
+  container.querySelectorAll('[data-action="edit-custom-ach"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ach = (getState().customAchievements || []).find((a) => a.id === btn.dataset.id);
+      if (ach) openCustomAchievementModal(ach);
+    });
+  });
+
+  container.querySelectorAll('[data-action="delete-custom-ach"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const ach = (getState().customAchievements || []).find((a) => a.id === btn.dataset.id);
+      if (!ach) return;
+      openConfirmModal({
+        title: t('customAch.confirmDeleteTitle'),
+        message: t('customAch.confirmDeleteMsg', { name: ach.title }),
+        confirmLabel: t('inv.confirmDeleteBtn'),
+        danger: true,
+        onConfirm: () => {
+          deleteCustomAchievement(ach.id);
+          showToast(t('customAch.toastDeleted', { name: ach.title }));
+        }
+      });
+    });
+  });
 
   container.querySelectorAll('[data-log-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {

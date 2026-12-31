@@ -13,7 +13,8 @@ import { openConfirmModal, openPromoteModal, openWishlistModal } from './inkModa
 import { escapeHtml, showToast } from './toast.js';
 
 export function renderSameFamilyCompareHtml(familyId, targetHex) {
-  const familyLabel = getFamilyLabel(familyId);
+  const { inkColors = [] } = getState();
+  const familyLabel = getFamilyLabel(familyId, inkColors);
   const owned = getSameFamilyOwnedInks(familyId, targetHex);
 
   if (owned.length === 0) {
@@ -117,7 +118,8 @@ export function renderWishlistView(container) {
 }
 
 function renderWishCard({ item, status }) {
-  const familyLabel = getFamilyLabel(item.family);
+  const { inkColors = [] } = getState();
+  const familyLabel = getFamilyLabel(item.family, inkColors);
   const countdownText = status.isReady
     ? t('hold.countdownReady', { days: COOLDOWN_DAYS })
     : status.remainingDays <= 1 && status.remainingHours < 24

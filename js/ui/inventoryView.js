@@ -1,5 +1,5 @@
-// Inventory View: Ink Stock, Quick Color-Family Filtering, Anti-Misclick Archive, & Weekly Digest Banner
-import { COLOR_FAMILIES, ICONS } from '../constants.js';
+// Inventory View: Ink Stock, Custom Color-Family Filtering, Anti-Misclick Archive, & Weekly Digest Banner
+import { ICONS } from '../constants.js';
 import { getFamilyLabel, t } from '../i18n.js';
 import {
   acknowledgeDigest,
@@ -15,7 +15,7 @@ import {
   loadSampleDataset,
   uninkAllPensForInk
 } from '../store.js';
-import { openConfirmModal, openInkModal, openInkingModal } from './inkModal.js';
+import { openConfirmModal, openInkColorsModal, openInkModal, openInkingModal } from './inkModal.js';
 import { escapeHtml, showToast } from './toast.js';
 
 const viewState = {
@@ -24,7 +24,14 @@ const viewState = {
 };
 
 export function renderInventoryView(container) {
-  const { inks } = getState();
+  const { inks, inkColors = [] } = getState();
+  if (
+    viewState.familyFilter !== 'all' &&
+    viewState.familyFilter !== 'inked' &&
+    !inkColors.some((c) => c.id === viewState.familyFilter)
+  ) {
+    viewState.familyFilter = 'all';
+  }
   const stats = getInventoryStats();
   const digest7 = getConsumptionDigest(7);
   const showDigestBanner = digest7.hasActivity && !isDigestAcknowledged(7);
@@ -65,15 +72,19 @@ export function renderInventoryView(container) {
       <span>${escapeHtml(t('inv.filterInked'))}</span>
       <span class="pill-count">${stats.inkedCount}</span>
     </button>`,
-    ...COLOR_FAMILIES.map((f) => {
+    ...inkColors.map((f) => {
       const count = familyCounts[f.id] || 0;
       const isActive = viewState.familyFilter === f.id;
-      return `<button type="button" class="pill ${isActive ? 'is-active' : ''}" data-filter="${f.id}">
-        <span class="pill-dot" style="background-color:${f.dot};"></span>
-        <span>${escapeHtml(getFamilyLabel(f.id))}</span>
+      return `<button type="button" class="pill ${isActive ? 'is-active' : ''}" data-filter="${escapeHtml(f.id)}">
+        <span class="pill-dot" style="background-color:${escapeHtml(f.hex || '#7D7870')};"></span>
+        <span>${escapeHtml(getFamilyLabel(f.id, inkColors))}</span>
         <span class="pill-count">${count}</span>
       </button>`;
-    })
+    }),
+    `<button type="button" class="pill-manage" id="manage-ink-colors-btn" data-action="manage-ink-colors">
+      ${ICONS.sliders}
+      <span>${escapeHtml(t('inv.manageColors'))}</span>
+    </button>`
   ].join('');
 
   let listHtml = '';
@@ -104,7 +115,7 @@ export function renderInventoryView(container) {
       </div>
     `;
   } else {
-    listHtml = `<div class="card-list">${filtered.map(renderInkCard).join('')}</div>`;
+    listHtml = `<div class="card-list">${filtered.map((ink) => renderInkCard(ink, inkColors)).join('')}</div>`;
   }
 
   const digestBannerHtml = showDigestBanner
@@ -169,8 +180,8 @@ export function renderInventoryView(container) {
   bindInventoryEvents(container);
 }
 
-function renderInkCard(ink) {
-  const familyLabel = getFamilyLabel(ink.family);
+function renderInkCard(ink, inkColors) {
+  const familyLabel = getFamilyLabel(ink.family, inkColors);
   const pensUsing = getPensUsingInk(ink.id);
   const isCurrentlyInked = ink.isInked || pensUsing.length > 0;
   const remainingMl = Number.isFinite(Number(ink.remainingMl))
@@ -301,6 +312,10 @@ function bindInventoryEvents(container) {
       viewState.familyFilter = btn.dataset.filter;
       renderInventoryView(container);
     });
+  });
+
+  container.querySelectorAll('[data-action="manage-ink-colors"]').forEach((btn) => {
+    btn.addEventListener('click', () => openInkColorsModal());
   });
 
   const addFirst = container.querySelector('[data-action="add-first-ink"]');

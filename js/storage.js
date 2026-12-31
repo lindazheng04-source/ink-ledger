@@ -1,8 +1,10 @@
-// Pure Storage & JSON Backup Serialization / Validation Module (Backwards-compatible with v1-v5)
+// Pure Storage & JSON Backup Serialization / Validation Module (Backwards-compatible with v1-v6)
 import {
   STORAGE_KEY,
   BACKUP_VERSION,
-  COLOR_FAMILIES,
+  ACHIEVEMENT_DIFFICULTIES,
+  ACHIEVEMENT_METRICS,
+  DEFAULT_INK_COLORS,
   DEFAULT_PAPER_LAYOUTS,
   DEFAULT_PAPER_MATERIALS,
   DEFAULT_PAPER_SIZES,
@@ -11,7 +13,8 @@ import {
 import { normalizeHex } from './colorExtractor.js';
 import { t } from './i18n.js';
 
-const VALID_FAMILIES = new Set(COLOR_FAMILIES.map((f) => f.id));
+const VALID_DIFFICULTIES = new Set(ACHIEVEMENT_DIFFICULTIES);
+const VALID_METRICS = new Set(ACHIEVEMENT_METRICS);
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -25,6 +28,90 @@ function toIsoTimestamp(val) {
     return new Date(val).toISOString();
   }
   return new Date().toISOString();
+}
+
+export function cloneInkColors(list) {
+  return list.map((item) => ({
+    id: item.id,
+    name: item.name ?? null,
+    hex: normalizeHex(item.hex || item.dot) || '#7D7870'
+  }));
+}
+
+export function sanitizeInkColorList(rawList) {
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    return cloneInkColors(DEFAULT_INK_COLORS);
+  }
+
+  const defaultMap = new Map(DEFAULT_INK_COLORS.map((c) => [c.id, c]));
+  const seen = new Set();
+  const regular = [];
+  let otherEntry = null;
+
+  for (const raw of rawList) {
+    let id = '';
+    let name = null;
+    let hex = '#5B6770';
+
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim().slice(0, 30);
+      if (!trimmed) continue;
+      id = trimmed;
+      name = defaultMap.has(trimmed) ? null : trimmed;
+      hex = defaultMap.get(trimmed)?.hex || '#5B6770';
+    } else if (raw && typeof raw === 'object') {
+      id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 50) : '';
+      const rawName = typeof raw.name === 'string'
+        ? raw.name.trim().slice(0, 30)
+        : (typeof raw.label === 'string' ? raw.label.trim().slice(0, 30) : '');
+      if (!id && rawName) id = rawName;
+      if (!id) continue;
+      name = rawName || (defaultMap.has(id) ? null : id);
+      hex = normalizeHex(raw.hex || raw.dot) || defaultMap.get(id)?.hex || '#5B6770';
+    } else {
+      continue;
+    }
+
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    const entry = { id, name, hex };
+    if (id === 'other') {
+      otherEntry = entry;
+    } else {
+      regular.push(entry);
+    }
+  }
+
+  if (regular.length === 0 && !otherEntry) {
+    return cloneInkColors(DEFAULT_INK_COLORS);
+  }
+
+  regular.push(otherEntry || { id: 'other', name: null, hex: '#7D7870' });
+  return regular;
+}
+
+export function mergeInkColorLists(currentList, incomingList) {
+  const seen = new Set(currentList.map((item) => item.id));
+  const merged = cloneInkColors(currentList);
+
+  for (const inc of incomingList || []) {
+    if (!inc || !inc.id || seen.has(inc.id)) continue;
+    const entry = {
+      id: inc.id,
+      name: inc.name ?? null,
+      hex: normalizeHex(inc.hex || inc.dot) || '#5B6770'
+    };
+    const tailIdx = merged.findIndex((x) => x.id === 'other');
+    if (tailIdx !== -1) {
+      merged.splice(tailIdx, 0, entry);
+    } else {
+      merged.push(entry);
+    }
+    seen.add(inc.id);
+  }
+
+  return merged;
 }
 
 export function clonePaperTags(list) {
@@ -107,9 +194,33 @@ export function mergePaperTagLists(currentList, incomingList, keepIdAtEnd = null
   return merged;
 }
 
+function sanitizeCustomAchievement(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = String(raw.title || raw.name || '').trim().slice(0, 80);
+  if (!title) return null;
+  const metric = VALID_METRICS.has(raw.metric) ? raw.metric : 'ink_ml';
+  const targetNum = Number(raw.target);
+  if (!Number.isFinite(targetNum) || targetNum <= 0) return null;
+  const target = metric === 'ink_ml' ? Math.max(0.1, round2(targetNum)) : Math.max(1, Math.round(targetNum));
+
+  return {
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('cach'),
+    title,
+    metric,
+    target,
+    achievedAt: typeof raw.achievedAt === 'string' && !Number.isNaN(Date.parse(raw.achievedAt))
+      ? new Date(raw.achievedAt).toISOString()
+      : null,
+    createdAt: typeof raw.createdAt === 'string' && !Number.isNaN(Date.parse(raw.createdAt))
+      ? new Date(raw.createdAt).toISOString()
+      : new Date().toISOString()
+  };
+}
+
 export function createEmptyState() {
   return {
     inks: [],
+    inkColors: cloneInkColors(DEFAULT_INK_COLORS),
     pens: [],
     inkingLogs: [],
     papers: [],
@@ -119,6 +230,8 @@ export function createEmptyState() {
     wishlist: [],
     consumptionLogs: [],
     archivedItems: [],
+    customAchievements: [],
+    achievementDifficulty: 'normal',
     digestAck: {},
     lastBackupAt: null,
     stats: {
@@ -128,7 +241,7 @@ export function createEmptyState() {
   };
 }
 
-function sanitizeInk(raw) {
+function sanitizeInk(raw, validFamilyIds) {
   if (!raw || typeof raw !== 'object') return null;
   const brand = String(raw.brand || '').trim();
   const name = String(raw.name || '').trim();
@@ -158,7 +271,7 @@ function sanitizeInk(raw) {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('ink'),
     brand: brand || t('common.unlabeledBrand'),
     name: name || t('common.unnamedInk'),
-    family: VALID_FAMILIES.has(raw.family) ? raw.family : 'black',
+    family: validFamilyIds.has(raw.family) ? raw.family : 'other',
     hex: normalizeHex(raw.hex) || '#2F3E4E',
     capacityMl,
     remainingMl,
@@ -256,7 +369,7 @@ function sanitizePaper(raw, tagCtx) {
   };
 }
 
-function sanitizeWishlistItem(raw) {
+function sanitizeWishlistItem(raw, validFamilyIds) {
   if (!raw || typeof raw !== 'object') return null;
   const brand = String(raw.brand || '').trim();
   const name = String(raw.name || '').trim();
@@ -271,7 +384,7 @@ function sanitizeWishlistItem(raw) {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : generateId('wish'),
     brand: brand || t('common.unlabeledBrand'),
     name: name || t('common.unnamedInk'),
-    family: VALID_FAMILIES.has(raw.family) ? raw.family : 'black',
+    family: validFamilyIds.has(raw.family) ? raw.family : 'other',
     hex: normalizeHex(raw.hex) || '#2F3E4E',
     note: typeof raw.note === 'string' ? raw.note.trim().slice(0, 500) : '',
     createdAt,
@@ -301,7 +414,7 @@ function sanitizeConsumptionLog(raw) {
   };
 }
 
-function sanitizeArchivedItem(raw, tagCtx) {
+function sanitizeArchivedItem(raw, tagCtx, validFamilyIds) {
   if (!raw || typeof raw !== 'object') return null;
   const category = raw.category === 'ink' || raw.category === 'paper' ? raw.category : null;
   if (!category) return null;
@@ -315,7 +428,7 @@ function sanitizeArchivedItem(raw, tagCtx) {
       category: 'ink',
       brand: String(raw.brand || '').trim() || t('common.unlabeledBrand'),
       name: name.slice(0, 120),
-      family: VALID_FAMILIES.has(raw.family) ? raw.family : 'black',
+      family: validFamilyIds.has(raw.family) ? raw.family : 'other',
       hex: normalizeHex(raw.hex) || '#2F3E4E',
       capacityMl: Number.isFinite(cap) && cap > 0 ? round2(cap) : 30,
       archivedAt: toIsoTimestamp(raw.archivedAt)
@@ -368,6 +481,7 @@ export function loadState() {
 export function saveState(state) {
   const payload = {
     inks: state.inks,
+    inkColors: state.inkColors || cloneInkColors(DEFAULT_INK_COLORS),
     pens: state.pens || [],
     inkingLogs: (state.inkingLogs || []).slice(0, 200),
     papers: state.papers || [],
@@ -377,6 +491,10 @@ export function saveState(state) {
     wishlist: state.wishlist,
     consumptionLogs: (state.consumptionLogs || []).slice(0, 1000),
     archivedItems: state.archivedItems || [],
+    customAchievements: state.customAchievements || [],
+    achievementDifficulty: VALID_DIFFICULTIES.has(state.achievementDifficulty)
+      ? state.achievementDifficulty
+      : 'normal',
     digestAck: state.digestAck || {},
     lastBackupAt: typeof state.lastBackupAt === 'string' && !Number.isNaN(Date.parse(state.lastBackupAt))
       ? new Date(state.lastBackupAt).toISOString()
@@ -393,6 +511,9 @@ export function saveState(state) {
 function normalizeStateObject(obj) {
   if (!obj || typeof obj !== 'object') return createEmptyState();
 
+  const inkColors = sanitizeInkColorList(obj.inkColors);
+  const validFamilyIds = new Set(inkColors.map((c) => c.id));
+
   const paperLayouts = sanitizePaperTagList(obj.paperLayouts, DEFAULT_PAPER_LAYOUTS);
   const paperMaterials = sanitizePaperTagList(obj.paperMaterials, DEFAULT_PAPER_MATERIALS);
   const paperSizes = sanitizePaperTagList(obj.paperSizes, DEFAULT_PAPER_SIZES, 'custom');
@@ -406,7 +527,9 @@ function normalizeStateObject(obj) {
     fallbackSize: resolveFallbackId(paperSizes, 'custom')
   };
 
-  const inks = Array.isArray(obj.inks) ? obj.inks.map(sanitizeInk).filter(Boolean) : [];
+  const inks = Array.isArray(obj.inks)
+    ? obj.inks.map((i) => sanitizeInk(i, validFamilyIds)).filter(Boolean)
+    : [];
   const validInkIds = new Set(inks.map((i) => i.id));
   const pens = Array.isArray(obj.pens)
     ? obj.pens.map((p) => sanitizePen(p, validInkIds)).filter(Boolean)
@@ -418,14 +541,20 @@ function normalizeStateObject(obj) {
     ? obj.papers.map((p) => sanitizePaper(p, tagCtx)).filter(Boolean)
     : [];
   const wishlist = Array.isArray(obj.wishlist)
-    ? obj.wishlist.map(sanitizeWishlistItem).filter(Boolean)
+    ? obj.wishlist.map((w) => sanitizeWishlistItem(w, validFamilyIds)).filter(Boolean)
     : [];
   const consumptionLogs = Array.isArray(obj.consumptionLogs)
     ? obj.consumptionLogs.map(sanitizeConsumptionLog).filter(Boolean).slice(0, 1000)
     : [];
   const archivedItems = Array.isArray(obj.archivedItems)
-    ? obj.archivedItems.map((a) => sanitizeArchivedItem(a, tagCtx)).filter(Boolean)
+    ? obj.archivedItems.map((a) => sanitizeArchivedItem(a, tagCtx, validFamilyIds)).filter(Boolean)
     : [];
+  const customAchievements = Array.isArray(obj.customAchievements)
+    ? obj.customAchievements.map(sanitizeCustomAchievement).filter(Boolean)
+    : [];
+  const achievementDifficulty = VALID_DIFFICULTIES.has(obj.achievementDifficulty)
+    ? obj.achievementDifficulty
+    : 'normal';
   const digestAck = sanitizeDigestAck(obj.digestAck);
   const lastBackupAt = typeof obj.lastBackupAt === 'string' && !Number.isNaN(Date.parse(obj.lastBackupAt))
     ? new Date(obj.lastBackupAt).toISOString()
@@ -435,6 +564,7 @@ function normalizeStateObject(obj) {
 
   return {
     inks,
+    inkColors,
     pens,
     inkingLogs,
     papers,
@@ -444,6 +574,8 @@ function normalizeStateObject(obj) {
     wishlist,
     consumptionLogs,
     archivedItems,
+    customAchievements,
+    achievementDifficulty,
     digestAck,
     lastBackupAt,
     stats: { extinguishedCount },
@@ -458,6 +590,7 @@ export function serializeBackup(state) {
     exportedAt: new Date().toISOString(),
     data: {
       inks: state.inks,
+      inkColors: state.inkColors || cloneInkColors(DEFAULT_INK_COLORS),
       pens: state.pens || [],
       inkingLogs: state.inkingLogs || [],
       papers: state.papers || [],
@@ -467,6 +600,10 @@ export function serializeBackup(state) {
       wishlist: state.wishlist,
       consumptionLogs: state.consumptionLogs || [],
       archivedItems: state.archivedItems || [],
+      customAchievements: state.customAchievements || [],
+      achievementDifficulty: VALID_DIFFICULTIES.has(state.achievementDifficulty)
+        ? state.achievementDifficulty
+        : 'normal',
       digestAck: state.digestAck || {},
       lastBackupAt: state.lastBackupAt || null,
       stats: {
@@ -520,7 +657,8 @@ export function parseAndValidateBackup(jsonText) {
     !Array.isArray(source.pens) &&
     !Array.isArray(source.papers) &&
     !Array.isArray(source.archivedItems) &&
-    !Array.isArray(source.consumptionLogs)
+    !Array.isArray(source.consumptionLogs) &&
+    !Array.isArray(source.customAchievements)
   ) {
     return { ok: false, error: t('err.noValidData') };
   }
@@ -567,6 +705,10 @@ export function mergeState(current, incoming) {
     }
   }
 
+  const mergedInkColors = mergeInkColorLists(
+    current.inkColors || cloneInkColors(DEFAULT_INK_COLORS),
+    incoming.inkColors
+  );
   const mergedLayouts = mergePaperTagLists(
     current.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS),
     incoming.paperLayouts
@@ -580,6 +722,11 @@ export function mergeState(current, incoming) {
     incoming.paperSizes,
     'custom'
   );
+
+  const customAchMap = new Map((current.customAchievements || []).map((a) => [a.id, a]));
+  for (const inc of incoming.customAchievements || []) {
+    if (!customAchMap.has(inc.id)) customAchMap.set(inc.id, inc);
+  }
 
   const logMap = new Map((current.inkingLogs || []).map((item) => [item.id, item]));
   for (const inc of incoming.inkingLogs || []) {
@@ -617,6 +764,7 @@ export function mergeState(current, incoming) {
 
   return {
     inks: Array.from(inkMap.values()),
+    inkColors: mergedInkColors,
     pens: Array.from(penMap.values()),
     papers: Array.from(paperMap.values()),
     paperLayouts: mergedLayouts,
@@ -625,6 +773,8 @@ export function mergeState(current, incoming) {
     inkingLogs: mergedInkingLogs,
     consumptionLogs: mergedConsumptionLogs,
     archivedItems: mergedArchived,
+    customAchievements: Array.from(customAchMap.values()),
+    achievementDifficulty: current.achievementDifficulty || incoming.achievementDifficulty || 'normal',
     digestAck: { ...(current.digestAck || {}), ...(incoming.digestAck || {}) },
     lastBackupAt: latestBackupAt,
     wishlist: Array.from(wishMap.values()),

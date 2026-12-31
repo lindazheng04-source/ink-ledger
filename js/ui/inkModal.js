@@ -1,5 +1,5 @@
-// Modals: Inking (Auto-Deduct), Pen, Paper, Paper Category Manager, Ink, Hold List, Promote, Confirm
-import { COLOR_FAMILIES, COOLDOWN_DAYS, ICONS } from '../constants.js';
+// Modals: Inking (Auto-Deduct), Pen, Paper, Tag Managers, Custom Achievement, Ink, Hold List, Promote, Confirm
+import { ACHIEVEMENT_METRICS, COOLDOWN_DAYS, ICONS } from '../constants.js';
 import {
   extractColorsFromFile,
   normalizeHex,
@@ -13,11 +13,14 @@ import {
   t
 } from '../i18n.js';
 import {
+  addCustomAchievement,
   addInk,
+  addInkColor,
   addPaper,
   addPaperTag,
   addPen,
   addWishlistItem,
+  deleteInkColor,
   deletePaperTag,
   formatMl,
   formatPenDisplayName,
@@ -26,7 +29,9 @@ import {
   getState,
   promoteWishlistToInventory,
   recordInking,
+  renameInkColor,
   renamePaperTag,
+  updateCustomAchievement,
   updateInk,
   updatePaper,
   updatePen
@@ -136,7 +141,10 @@ function bindColorExtractorHandlers(sheet, onColorChanged) {
     hexInput.value = norm;
     swatchPreview.style.backgroundColor = norm;
     if (suggestedFamily && familySelect) {
-      familySelect.value = suggestedFamily;
+      const hasOption = Array.from(familySelect.options).some((o) => o.value === suggestedFamily);
+      if (hasOption) {
+        familySelect.value = suggestedFamily;
+      }
     }
     if (chipsContainer) {
       chipsContainer.querySelectorAll('.palette-chip').forEach((chip) => {
@@ -206,8 +214,9 @@ function bindColorExtractorHandlers(sheet, onColorChanged) {
 }
 
 function renderFamilyOptions(selectedId) {
-  return COLOR_FAMILIES.map(
-    (f) => `<option value="${f.id}" ${f.id === selectedId ? 'selected' : ''}>${escapeHtml(getFamilyLabel(f.id))}</option>`
+  const { inkColors = [] } = getState();
+  return inkColors.map(
+    (f) => `<option value="${escapeHtml(f.id)}" ${f.id === selectedId ? 'selected' : ''}>${escapeHtml(getFamilyLabel(f.id, inkColors))}</option>`
   ).join('');
 }
 
@@ -968,15 +977,249 @@ export function openPaperCategoriesModal(initialDimension = 'layout') {
   renderManager();
 }
 
+/* ---------- 3C. Ink Color Families Manager Modal ---------- */
+
+export function openInkColorsModal() {
+  let confirmDeleteId = null;
+
+  openModalShell(`
+    <div class="modal-header">
+      <h2 class="modal-title" id="modal-title">${escapeHtml(t('colorMgr.title'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
+    </div>
+
+    <div class="modal-body">
+      <form class="tag-mgr-add" id="color-mgr-add-form" autocomplete="off">
+        <input type="color" id="color-mgr-new-hex" class="tag-color-input" value="#467378" aria-label="Hex">
+        <input type="text" id="color-mgr-new-input" class="input-field" maxlength="30" placeholder="${escapeHtml(t('colorMgr.phName'))}">
+        <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('colorMgr.btnAdd'))}</button>
+      </form>
+
+      <p class="form-hint" style="margin:0;">${escapeHtml(t('colorMgr.note'))}</p>
+
+      <div class="tag-mgr-list" id="color-mgr-list"></div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary btn-sm" data-close-modal>${escapeHtml(t('common.close'))}</button>
+    </div>
+  `);
+
+  const { sheet } = getModalElements();
+  const addForm = sheet.querySelector('#color-mgr-add-form');
+  const hexInput = sheet.querySelector('#color-mgr-new-hex');
+  const newInput = sheet.querySelector('#color-mgr-new-input');
+  const listEl = sheet.querySelector('#color-mgr-list');
+
+  function renderRows() {
+    const st = getState();
+    const colors = st.inkColors || [];
+    const inks = st.inks || [];
+    const fallbackLabel = getFamilyLabel('other', colors);
+
+    listEl.innerHTML = '';
+    colors.forEach((col) => {
+      const label = getFamilyLabel(col.id, colors);
+      const count = inks.filter((i) => i.family === col.id).length;
+      const isProtected = col.id === 'other';
+
+      const row = document.createElement('div');
+      row.className = 'tag-mgr-row';
+
+      const swatchInput = document.createElement('input');
+      swatchInput.type = 'color';
+      swatchInput.className = 'tag-color-input';
+      swatchInput.value = col.hex || '#5B6770';
+      swatchInput.setAttribute('aria-label', `${label} Hex`);
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'tag-mgr-input';
+      input.maxLength = 30;
+      input.value = label;
+      input.setAttribute('aria-label', label);
+
+      const countEl = document.createElement('span');
+      countEl.className = 'tag-mgr-count';
+      countEl.textContent = t('colorMgr.itemCount', { n: count });
+
+      const commitUpdate = () => {
+        const res = renameInkColor(col.id, input.value, swatchInput.value);
+        if (!res.ok) {
+          showToast(res.error);
+          input.value = label;
+          swatchInput.value = col.hex || '#5B6770';
+        } else if (!res.unchanged) {
+          showToast(t('colorMgr.toastRenamed', { name: res.color.name }));
+          renderRows();
+        }
+      };
+
+      swatchInput.addEventListener('change', commitUpdate);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitUpdate();
+        }
+      });
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'btn btn-secondary btn-xs';
+      renameBtn.textContent = t('colorMgr.btnRename');
+      renameBtn.addEventListener('click', commitUpdate);
+
+      row.append(swatchInput, input, countEl, renameBtn);
+
+      if (isProtected) {
+        const prot = document.createElement('span');
+        prot.className = 'tag-mgr-protected';
+        prot.textContent = t('colorMgr.protected');
+        row.appendChild(prot);
+      } else {
+        const isConfirming = confirmDeleteId === col.id;
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = `btn btn-xs ${isConfirming ? 'btn-danger' : 'btn-ghost'}`;
+        delBtn.textContent = isConfirming && count > 0
+          ? t('colorMgr.confirmDeleteFallback', { n: count, target: fallbackLabel })
+          : t('colorMgr.btnDelete');
+        delBtn.addEventListener('click', () => {
+          if (count > 0 && confirmDeleteId !== col.id) {
+            confirmDeleteId = col.id;
+            renderRows();
+            return;
+          }
+          confirmDeleteId = null;
+          const res = deleteInkColor(col.id);
+          if (!res.ok) {
+            showToast(res.error);
+            return;
+          }
+          if (res.movedCount > 0) {
+            showToast(t('colorMgr.toastDeletedMoved', {
+              name: res.deletedLabel,
+              n: res.movedCount,
+              target: res.fallbackLabel
+            }));
+          } else {
+            showToast(t('colorMgr.toastDeleted', { name: res.deletedLabel }));
+          }
+          renderRows();
+        });
+        row.appendChild(delBtn);
+      }
+
+      listEl.appendChild(row);
+    });
+  }
+
+  addForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    confirmDeleteId = null;
+    const res = addInkColor(newInput.value, hexInput.value);
+    if (!res.ok) {
+      showToast(res.error);
+      newInput.focus();
+      return;
+    }
+    newInput.value = '';
+    showToast(t('colorMgr.toastAdded', { name: res.color.name }));
+    renderRows();
+    newInput.focus();
+  });
+
+  renderRows();
+}
+
+/* ---------- 3D. Add / Edit Custom Achievement Modal ---------- */
+
+export function openCustomAchievementModal(existingAch = null) {
+  const isEdit = Boolean(existingAch);
+  const initial = existingAch || {
+    title: '',
+    metric: 'ink_ml',
+    target: 10
+  };
+
+  openModalShell(`
+    <div class="modal-header">
+      <h2 class="modal-title" id="modal-title">${escapeHtml(isEdit ? t('customAch.modalEditTitle') : t('customAch.modalAddTitle'))}</h2>
+      <button type="button" class="btn btn-ghost btn-xs" data-close-modal aria-label="${escapeHtml(t('common.close'))}">${ICONS.close}</button>
+    </div>
+
+    <form id="custom-ach-form" class="modal-body">
+      <div class="form-field">
+        <label class="form-label" for="cach-title">${escapeHtml(t('customAch.fieldTitle'))}</label>
+        <input type="text" id="cach-title" class="input-field" required maxlength="80" placeholder="${escapeHtml(t('customAch.fieldTitlePh'))}" value="${escapeHtml(initial.title)}">
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-field">
+          <label class="form-label" for="cach-metric">${escapeHtml(t('customAch.fieldMetric'))}</label>
+          <select id="cach-metric" class="input-field">
+            ${ACHIEVEMENT_METRICS.map(
+              (m) => `<option value="${m}" ${m === initial.metric ? 'selected' : ''}>${escapeHtml(t(`customAch.metric.${m}`))}</option>`
+            ).join('')}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="cach-target">${escapeHtml(t('customAch.fieldTarget'))}</label>
+          <input type="number" id="cach-target" class="input-field" min="0.1" step="any" required value="${escapeHtml(initial.target)}">
+        </div>
+      </div>
+    </form>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close-modal>${escapeHtml(t('common.cancel'))}</button>
+      <button type="submit" form="custom-ach-form" class="btn btn-primary">${escapeHtml(isEdit ? t('common.save') : t('customAch.btnAdd'))}</button>
+    </div>
+  `);
+
+  const { sheet } = getModalElements();
+  const metricSel = sheet.querySelector('#cach-metric');
+  const targetInput = sheet.querySelector('#cach-target');
+
+  const syncStep = () => {
+    const isMl = metricSel.value === 'ink_ml';
+    targetInput.min = isMl ? '0.1' : '1';
+    targetInput.step = isMl ? '0.5' : '1';
+  };
+  metricSel.addEventListener('change', syncStep);
+  syncStep();
+
+  sheet.querySelector('#custom-ach-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const payload = {
+      title: sheet.querySelector('#cach-title').value,
+      metric: metricSel.value,
+      target: targetInput.value
+    };
+    const res = isEdit
+      ? updateCustomAchievement(existingAch.id, payload)
+      : addCustomAchievement(payload);
+    if (!res.ok) {
+      showToast(res.error);
+      return;
+    }
+    showToast(t(isEdit ? 'customAch.toastUpdated' : 'customAch.toastAdded', { name: res.achievement.title }));
+    closeModal();
+  });
+}
+
 /* ---------- 4. Add / Edit Inventory Ink Modal ---------- */
 
 export function openInkModal(existingInk = null) {
   const isEdit = Boolean(existingInk);
-  const { pens = [] } = getState();
+  const { pens = [], inkColors = [] } = getState();
+  const defaultFamily = inkColors.some((c) => c.id === 'blue-black')
+    ? 'blue-black'
+    : (inkColors[0]?.id || 'other');
   const initial = existingInk || {
     brand: '',
     name: '',
-    family: 'blue-black',
+    family: defaultFamily,
     hex: '#22495A',
     capacityMl: 50,
     remainingMl: 50,
@@ -1223,7 +1466,10 @@ export function openInkModal(existingInk = null) {
 /* ---------- 5. Add Hold List Modal (Neutral Tone + Live Same-Family Comparison) ---------- */
 
 export function openWishlistModal() {
-  const defaultFamily = 'blue-black';
+  const { inkColors = [] } = getState();
+  const defaultFamily = inkColors.some((c) => c.id === 'blue-black')
+    ? 'blue-black'
+    : (inkColors[0]?.id || 'other');
   const defaultHex = '#284C5E';
 
   openModalShell(`

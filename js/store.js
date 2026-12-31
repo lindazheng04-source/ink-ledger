@@ -1,13 +1,17 @@
 // Pure Application State Store & Domain Logic (Separated from UI)
 import {
+  ACHIEVEMENT_DIFFICULTIES,
+  ACHIEVEMENT_METRICS,
   COOLDOWN_DAYS,
   COOLDOWN_MS,
+  DEFAULT_INK_COLORS,
   DEFAULT_PAPER_LAYOUTS,
   DEFAULT_PAPER_MATERIALS,
   DEFAULT_PAPER_SIZES,
   createSampleData
 } from './constants.js';
 import {
+  cloneInkColors,
   clonePaperTags,
   createEmptyState,
   generateId,
@@ -18,6 +22,7 @@ import {
 } from './storage.js';
 import { colorDistance, normalizeHex } from './colorExtractor.js';
 import {
+  getFamilyLabel,
   getPaperLayoutLabel,
   getPaperSizeLabel,
   getPaperTypeLabel,
@@ -48,7 +53,48 @@ function notify() {
   }
 }
 
+function computeMetricValue(st, metric) {
+  const logs = st.consumptionLogs || [];
+  const archived = st.archivedItems || [];
+  if (metric === 'ink_ml') {
+    const raw = logs.filter((l) => l.category === 'ink').reduce((s, l) => s + (Number(l.delta) || 0), 0);
+    return Math.max(0, round2(raw));
+  }
+  if (metric === 'paper_sheets') {
+    const raw = logs.filter((l) => l.category === 'paper').reduce((s, l) => s + (Number(l.delta) || 0), 0);
+    return Math.max(0, Math.round(raw));
+  }
+  if (metric === 'finished_inks') {
+    return archived.filter((a) => a.category === 'ink').length;
+  }
+  if (metric === 'finished_papers') {
+    return archived.filter((a) => a.category === 'paper').length;
+  }
+  if (metric === 'extinguished') {
+    return Math.max(0, Number(st.stats?.extinguishedCount) || 0);
+  }
+  return 0;
+}
+
+function syncCustomAchievementDates(st) {
+  const list = st.customAchievements || [];
+  if (list.length === 0) return st;
+  let changed = false;
+  const isoNow = new Date().toISOString();
+  const next = list.map((ach) => {
+    const current = computeMetricValue(st, ach.metric);
+    const unlocked = current >= ach.target;
+    if (unlocked && !ach.achievedAt) {
+      changed = true;
+      return { ...ach, achievedAt: isoNow };
+    }
+    return ach;
+  });
+  return changed ? { ...st, customAchievements: next } : st;
+}
+
 function persistAndNotify() {
+  state = syncCustomAchievementDates(state);
   state.updatedAt = saveState(state);
   notify();
 }
@@ -457,6 +503,106 @@ export function getPenStats() {
   const inkedPens = pens.filter((p) => Boolean(p.currentInkId)).length;
   const totalFills = (state.inkingLogs || []).length;
   return { totalPens, inkedPens, totalFills };
+}
+
+/* ---------- Custom Ink Color Families (inkColors) ---------- */
+
+export function addInkColor(rawName, rawHex = '#5B6770') {
+  const name = String(rawName || '').trim().slice(0, 30);
+  if (!name) return { ok: false, error: t('colorMgr.errEmpty') };
+
+  const list = state.inkColors || cloneInkColors(DEFAULT_INK_COLORS);
+  const dup = list.some(
+    (c) => getFamilyLabel(c.id, list).trim().toLowerCase() === name.toLowerCase()
+  );
+  if (dup) return { ok: false, error: t('colorMgr.errDup', { name }) };
+
+  const hex = normalizeHex(rawHex) || '#5B6770';
+  const entry = { id: generateId('icolor'), name, hex };
+  const tailIdx = list.findIndex((c) => c.id === 'other');
+  const nextList = tailIdx !== -1
+    ? [...list.slice(0, tailIdx), entry, ...list.slice(tailIdx)]
+    : [...list, entry];
+
+  state = { ...state, inkColors: nextList };
+  persistAndNotify();
+  return { ok: true, color: entry };
+}
+
+export function renameInkColor(id, rawName, rawHex = null) {
+  const name = String(rawName || '').trim().slice(0, 30);
+  if (!name) return { ok: false, error: t('colorMgr.errEmpty') };
+
+  const list = state.inkColors || cloneInkColors(DEFAULT_INK_COLORS);
+  const target = list.find((c) => c.id === id);
+  if (!target) return { ok: false, error: t('colorMgr.errEmpty') };
+
+  const currentLabel = getFamilyLabel(target.id, list);
+  const nextHex = rawHex !== null ? (normalizeHex(rawHex) || target.hex) : target.hex;
+  const labelChanged = currentLabel !== name;
+  const hexChanged = nextHex !== target.hex;
+
+  if (!labelChanged && !hexChanged) {
+    return { ok: true, color: target, unchanged: true };
+  }
+
+  if (labelChanged) {
+    const dup = list.some(
+      (c) => c.id !== id && getFamilyLabel(c.id, list).trim().toLowerCase() === name.toLowerCase()
+    );
+    if (dup) return { ok: false, error: t('colorMgr.errDup', { name }) };
+  }
+
+  const nextList = list.map((c) =>
+    c.id === id
+      ? { ...c, name: labelChanged ? name : c.name, hex: nextHex }
+      : c
+  );
+
+  state = { ...state, inkColors: nextList };
+  persistAndNotify();
+  return { ok: true, color: { id, name: labelChanged ? name : currentLabel, hex: nextHex } };
+}
+
+export function deleteInkColor(id) {
+  const list = state.inkColors || cloneInkColors(DEFAULT_INK_COLORS);
+  const target = list.find((c) => c.id === id);
+  if (!target) return { ok: false, error: t('colorMgr.errEmpty') };
+
+  if (id === 'other') {
+    return { ok: false, error: t('colorMgr.errProtected', { name: getFamilyLabel('other', list) }) };
+  }
+
+  const deletedLabel = getFamilyLabel(id, list);
+  const nextList = list.filter((c) => c.id !== id);
+  const fallbackLabel = getFamilyLabel('other', nextList);
+
+  let movedInks = 0;
+  const nextInks = (state.inks || []).map((ink) => {
+    if (ink.family === id) {
+      movedInks += 1;
+      return { ...ink, family: 'other', updatedAt: Date.now() };
+    }
+    return ink;
+  });
+
+  const nextWishlist = (state.wishlist || []).map((w) =>
+    w.family === id ? { ...w, family: 'other' } : w
+  );
+
+  const nextArchived = (state.archivedItems || []).map((a) =>
+    a.category === 'ink' && a.family === id ? { ...a, family: 'other' } : a
+  );
+
+  state = {
+    ...state,
+    inkColors: nextList,
+    inks: nextInks,
+    wishlist: nextWishlist,
+    archivedItems: nextArchived
+  };
+  persistAndNotify();
+  return { ok: true, deletedLabel, fallbackLabel, movedCount: movedInks };
 }
 
 /* ---------- Custom Paper Categories (Layouts, Materials, Sizes) ---------- */
@@ -903,10 +1049,26 @@ export function getItemConsumptionHistory(itemId) {
   };
 }
 
+const DIFFICULTY_THRESHOLDS = {
+  easy:   { firstInk: 1, firstPaper: 1, tenInks: 5,  hundredSheets: 50,  monthlyMl: 1.5, monthlySheets: 15, threeFinished: 2 },
+  normal: { firstInk: 1, firstPaper: 1, tenInks: 10, hundredSheets: 100, monthlyMl: 3,   monthlySheets: 30, threeFinished: 3 },
+  long:   { firstInk: 2, firstPaper: 2, tenInks: 20, hundredSheets: 200, monthlyMl: 6,   monthlySheets: 60, threeFinished: 6 }
+};
+
+export function setAchievementDifficulty(level) {
+  if (!ACHIEVEMENT_DIFFICULTIES.includes(level)) return;
+  state = { ...state, achievementDifficulty: level };
+  persistAndNotify();
+}
+
 export function getMilestoneBadges(now = Date.now()) {
   const archived = state.archivedItems || [];
   const logs = state.consumptionLogs || [];
   const digest30 = getConsumptionDigest(30, now);
+  const diff = ACHIEVEMENT_DIFFICULTIES.includes(state.achievementDifficulty)
+    ? state.achievementDifficulty
+    : 'normal';
+  const th = DIFFICULTY_THRESHOLDS[diff];
 
   const archivedInks = archived.filter((a) => a.category === 'ink').length;
   const archivedPapers = archived.filter((a) => a.category === 'paper').length;
@@ -920,34 +1082,131 @@ export function getMilestoneBadges(now = Date.now()) {
     {
       id: 'firstInk',
       icon: 'bottle',
-      unlocked: archivedInks >= 1
+      unlocked: archivedInks >= th.firstInk,
+      params: { n: th.firstInk }
     },
     {
       id: 'firstPaper',
       icon: 'paper',
-      unlocked: archivedPapers >= 1
+      unlocked: archivedPapers >= th.firstPaper,
+      params: { n: th.firstPaper }
     },
     {
       id: 'tenInks',
       icon: 'drop',
-      unlocked: totalInkFills >= 10
+      unlocked: totalInkFills >= th.tenInks,
+      params: { n: th.tenInks }
     },
     {
       id: 'hundredSheets',
       icon: 'seal',
-      unlocked: totalPaperSheets >= 100
+      unlocked: totalPaperSheets >= th.hundredSheets,
+      params: { n: th.hundredSheets }
     },
     {
       id: 'monthlyMark',
       icon: 'calendar',
-      unlocked: digest30.inkMl >= 3 || digest30.paperSheets >= 30
+      unlocked: digest30.inkMl >= th.monthlyMl || digest30.paperSheets >= th.monthlySheets,
+      params: { ml: th.monthlyMl, sheets: th.monthlySheets }
     },
     {
       id: 'threeFinished',
       icon: 'medal',
-      unlocked: archived.length >= 3
+      unlocked: archived.length >= th.threeFinished,
+      params: { n: th.threeFinished }
     }
   ];
+}
+
+/* ---------- Custom Achievements CRUD & Progress Evaluation ---------- */
+
+export function evaluateCustomAchievement(ach) {
+  const current = computeMetricValue(state, ach.metric);
+  const target = Math.max(ach.metric === 'ink_ml' ? 0.1 : 1, Number(ach.target) || 1);
+  const unlocked = current >= target;
+  const pct = Math.max(0, Math.min(100, Math.round((current / target) * 100)));
+  return {
+    ...ach,
+    current,
+    target,
+    pct,
+    unlocked
+  };
+}
+
+export function getEvaluatedCustomAchievements() {
+  return (state.customAchievements || []).map(evaluateCustomAchievement);
+}
+
+export function addCustomAchievement({ title, metric, target }) {
+  const cleanTitle = String(title || '').trim().slice(0, 80);
+  if (!cleanTitle) return { ok: false, error: t('customAch.errNeedTitle') };
+  const cleanMetric = ACHIEVEMENT_METRICS.includes(metric) ? metric : 'ink_ml';
+  const targetNum = Number(target);
+  if (!Number.isFinite(targetNum) || targetNum <= 0) {
+    return { ok: false, error: t('customAch.errNeedTarget') };
+  }
+  const cleanTarget = cleanMetric === 'ink_ml'
+    ? Math.max(0.1, round2(targetNum))
+    : Math.max(1, Math.round(targetNum));
+
+  const current = computeMetricValue(state, cleanMetric);
+  const entry = {
+    id: generateId('cach'),
+    title: cleanTitle,
+    metric: cleanMetric,
+    target: cleanTarget,
+    achievedAt: current >= cleanTarget ? new Date().toISOString() : null,
+    createdAt: new Date().toISOString()
+  };
+
+  state = {
+    ...state,
+    customAchievements: [entry, ...(state.customAchievements || [])]
+  };
+  persistAndNotify();
+  return { ok: true, achievement: entry };
+}
+
+export function updateCustomAchievement(id, { title, metric, target }) {
+  const cleanTitle = String(title || '').trim().slice(0, 80);
+  if (!cleanTitle) return { ok: false, error: t('customAch.errNeedTitle') };
+  const cleanMetric = ACHIEVEMENT_METRICS.includes(metric) ? metric : 'ink_ml';
+  const targetNum = Number(target);
+  if (!Number.isFinite(targetNum) || targetNum <= 0) {
+    return { ok: false, error: t('customAch.errNeedTarget') };
+  }
+  const cleanTarget = cleanMetric === 'ink_ml'
+    ? Math.max(0.1, round2(targetNum))
+    : Math.max(1, Math.round(targetNum));
+
+  let updated = null;
+  const current = computeMetricValue(state, cleanMetric);
+  const next = (state.customAchievements || []).map((ach) => {
+    if (ach.id !== id) return ach;
+    const unlocked = current >= cleanTarget;
+    updated = {
+      ...ach,
+      title: cleanTitle,
+      metric: cleanMetric,
+      target: cleanTarget,
+      achievedAt: unlocked ? (ach.achievedAt || new Date().toISOString()) : null
+    };
+    return updated;
+  });
+
+  if (!updated) return { ok: false, error: t('customAch.errNeedTitle') };
+  state = { ...state, customAchievements: next };
+  persistAndNotify();
+  return { ok: true, achievement: updated };
+}
+
+export function deleteCustomAchievement(id) {
+  state = {
+    ...state,
+    customAchievements: (state.customAchievements || []).filter((a) => a.id !== id)
+  };
+  persistAndNotify();
 }
 
 /* ---------- Hold List (30-Day Wishlist) Domain Logic ---------- */
@@ -1129,6 +1388,7 @@ export function importBackupData(incomingData, mode = 'replace') {
   } else {
     state = {
       inks: incomingData.inks || [],
+      inkColors: incomingData.inkColors || cloneInkColors(DEFAULT_INK_COLORS),
       pens: incomingData.pens || [],
       papers: incomingData.papers || [],
       paperLayouts: incomingData.paperLayouts || clonePaperTags(DEFAULT_PAPER_LAYOUTS),
@@ -1137,6 +1397,8 @@ export function importBackupData(incomingData, mode = 'replace') {
       inkingLogs: incomingData.inkingLogs || [],
       consumptionLogs: incomingData.consumptionLogs || [],
       archivedItems: incomingData.archivedItems || [],
+      customAchievements: incomingData.customAchievements || [],
+      achievementDifficulty: incomingData.achievementDifficulty || 'normal',
       digestAck: incomingData.digestAck || {},
       lastBackupAt: incomingData.lastBackupAt || null,
       wishlist: incomingData.wishlist || [],
@@ -1153,9 +1415,12 @@ export function loadSampleDataset() {
   const sample = createSampleData();
   state = {
     ...sample,
+    inkColors: cloneInkColors(DEFAULT_INK_COLORS),
     paperLayouts: clonePaperTags(DEFAULT_PAPER_LAYOUTS),
     paperMaterials: clonePaperTags(DEFAULT_PAPER_MATERIALS),
     paperSizes: clonePaperTags(DEFAULT_PAPER_SIZES),
+    customAchievements: [],
+    achievementDifficulty: 'normal',
     updatedAt: Date.now()
   };
   persistAndNotify();

@@ -1292,6 +1292,69 @@
   white-space: nowrap;
 }
 
+.tag-color-input {
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-card);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Custom Achievements & Milestone Difficulty Bar */
+.section-heading-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.custom-ach-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.custom-ach-card.is-unlocked {
+  border-left: 3px solid var(--accent-primary);
+}
+
+.custom-ach-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.custom-ach-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.custom-ach-metric {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.custom-ach-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
 .paper-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border);

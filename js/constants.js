@@ -1,7 +1,7 @@
 // Constants, Color Families, Paper Sizes/Layouts/Types, 2D Monochrome Silhouettes, and Sample Data
 
 export const STORAGE_KEY = 'ink_ledger_v1';
-export const BACKUP_VERSION = 5;
+export const BACKUP_VERSION = 6;
 export const COOLDOWN_DAYS = 30;
 export const COOLDOWN_MS = COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
@@ -13,7 +13,24 @@ export const COLOR_FAMILIES = [
   { id: 'purple',     dot: '#5F466B' },
   { id: 'brown',      dot: '#7B533E' },
   { id: 'yellow',     dot: '#B38C40' },
-  { id: 'black',      dot: '#343330' }
+  { id: 'black',      dot: '#343330' },
+  { id: 'other',      dot: '#7D7870' }
+];
+
+export const DEFAULT_INK_COLORS = COLOR_FAMILIES.map((f) => ({
+  id: f.id,
+  name: null,
+  hex: f.dot
+}));
+
+export const ACHIEVEMENT_DIFFICULTIES = ['easy', 'normal', 'long'];
+
+export const ACHIEVEMENT_METRICS = [
+  'ink_ml',
+  'paper_sheets',
+  'finished_inks',
+  'finished_papers',
+  'extinguished'
 ];
 
 export const PAPER_SIZES = ['A4', 'A5', 'A6', 'A7', 'B5', 'B6', 'postcard', 'custom'];
